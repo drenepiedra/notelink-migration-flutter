@@ -1,0 +1,79 @@
+name: notelink
+description: "NoteLink — a notepad that calculates and keeps your links. Free edition."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.6.0
+  shared_preferences: ^2.5.6
+  url_launcher: ^6.3.3
+  share_plus: ^13.3.1
+  file_picker: ^13.4.1
+  flutter_local_notifications: ^23.0.3
+  timezone: ^0.11.2
+  intl: ^0.20.3
+  provider: ^6.1.5+1
+  flutter_timezone: ^5.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+# The build machine has Android SDK 36 / NDK 27 installed. These local copies
+# only lower the SDK/NDK floors; the plugin code itself is unchanged.
+dependency_overrides:
+  jni:
+    path: third_party/jni
+  jni_flutter:
+    path: third_party/jni_flutter
+  flutter_local_notifications:
+    path: third_party/flutter_local_notifications
+  flutter_timezone:
+    path: third_party/flutter_timezone
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/images/app_icon.png
+    - assets/images/subscriptions/
+
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope_400Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Manrope_500Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Manrope_600SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Manrope_700Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Manrope_800ExtraBold.ttf
+          weight: 800
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono_400Regular.ttf
+          weight: 400
+        - asset: assets/fonts/JetBrainsMono_500Medium.ttf
+          weight: 500
+        - asset: assets/fonts/JetBrainsMono_700Bold.ttf
+          weight: 700
+
+flutter_launcher_icons:
+  android: true
+  image_path: assets/images/app_icon.png
+  adaptive_icon_background: "#1F2328"
+  adaptive_icon_foreground: assets/images/app_icon.png
+  min_sdk_android: 23

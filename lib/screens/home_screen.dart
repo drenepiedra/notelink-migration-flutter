@@ -1,0 +1,778 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../core/models.dart';
+import '../core/note_calc.dart';
+import '../core/store.dart';
+import '../services/link_metadata.dart';
+import '../theme/app_theme.dart';
+import '../widgets/cards_view.dart';
+import '../widgets/clipboard_view.dart';
+import '../widgets/common.dart';
+import '../widgets/link_sheets.dart';
+import '../widgets/note_editor.dart';
+import '../widgets/settings_sheet.dart';
+import 'calendar_screen.dart';
+import 'commands_screen.dart';
+import 'debts_screen.dart';
+import 'history_screen.dart';
+import 'search_screen.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  late final AppStore _store;
+  late PageController _pages;
+  String _lastSelectedTab = '';
+  Set<String>? _selectedLines;
+  bool _clipBusy = false;
+  bool _priceOpen = false;
+  String? _lastClipboard;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _store = context.read<AppStore>();
+    _lastSelectedTab = _store.selectedTab;
+    _pages = PageController(initialPage: _indexFor(_store));
+    _store.addListener(_onStoreChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkClipboard());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _store.removeListener(_onStoreChanged);
+    _pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkClipboard();
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+      unawaited(_store.flush());
+    }
+  }
+
+  int _indexFor(AppStore store) {
+    final tabs = ['clipboard', ...store.notes.map((n) => n.id)];
+    final index = tabs.indexOf(store.selectedTab);
+    return index < 0 ? 0 : index;
+  }
+
+  void _onStoreChanged() {
+    final target = _indexFor(_store);
+    if (_lastSelectedTab != _store.selectedTab) {
+      _lastSelectedTab = _store.selectedTab;
+      if (mounted) setState(() => _selectedLines = null);
+      if (_store.selectedTab == 'clipboard') _checkClipboard();
+    }
+    if (!_pages.hasClients) return;
+    final current = _pages.page?.round();
+    if (current == target) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_pages.hasClients) return;
+      final now = _pages.page?.round();
+      if (now != target) {
+        _pages.animateToPage(target, duration: const Duration(milliseconds: 250), curve: Curves.easeOutCubic);
+      }
+    });
+  }
+
+  void _selectTab(String tab) {
+    if (_store.selectedTab == tab) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _selectedLines = null);
+    _store.selectTab(tab);
+  }
+
+  void _onPageChanged(int index) {
+    final tabs = ['clipboard', ..._store.notes.map((n) => n.id)];
+    if (index < 0 || index >= tabs.length) return;
+    final tab = tabs[index];
+    if (_store.selectedTab == tab) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _selectedLines = null);
+    _store.selectTab(tab);
+  }
+
+  Future<void> _checkClipboard() async {
+    if (_clipBusy) return;
+    final store = _store;
+    if (!store.saveLinksEnabled) return;
+    String? text;
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      text = data?.text?.trim();
+    } catch (_) {
+      return;
+    }
+    if (text == null || text.isEmpty) return;
+    if (text == _lastClipboard) return;
+    final normalized = normalizeUrl(text);
+    if (normalized == null) return;
+    if (store.links.any((l) => l.normalizedUrl == normalized)) {
+      _lastClipboard = text;
+      return;
+    }
+    _clipBusy = true;
+    try {
+      final domain = domainOf(normalized);
+      final domainTitle = cleanTitle(null, domain);
+      final saved = store.addLink(
+        url: normalized,
+        normalizedUrl: normalized,
+        title: domainTitle,
+        domain: domain,
+        tint: tintFor(normalized),
+      );
+      if (saved == null) return;
+      _lastClipboard = text;
+      unawaited(resolveLinkMetadata(normalized).then((meta) {
+        final current = store.linkById(saved.id);
+        if (current == null || current.normalizedUrl != normalized) return;
+        store.updateLink(
+          saved.id,
+          title: meta.title,
+          imageUrl: meta.imageUrl,
+          price: meta.price,
+          currency: meta.currency,
+        );
+        if (meta.price != null && store.selectedTab != 'clipboard' && mounted) {
+          final fresh = store.linkById(saved.id);
+          if (fresh != null) _openPriceSheet(fresh);
+        }
+      }).catchError((_) {}));
+    } finally {
+      _clipBusy = false;
+    }
+  }
+
+  void _openPriceSheet(SavedLink link) {
+    if (_priceOpen || !mounted || link.price == null) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    final note = _store.activeNote;
+    if (note == null) return;
+    final linksById = {for (final item in _store.links) item.id: item};
+    final calc = computeNote(note, linksById);
+    final beforeTotal = calc.spent ?? 0;
+    final afterTotal = ((beforeTotal + link.price!) * 100).round() / 100;
+    final beforeBalance = calc.balance;
+    final afterBalance = beforeBalance != null ? ((beforeBalance - link.price!) * 100).round() / 100 : null;
+    _priceOpen = true;
+    showPriceSheet(
+      context,
+      link: link,
+      beforeTotal: beforeTotal,
+      afterTotal: afterTotal,
+      beforeBalance: beforeBalance,
+      afterBalance: afterBalance,
+      currency: calc.currency,
+    ).whenComplete(() => _priceOpen = false);
+  }
+
+  void _startSelection(String lineId) {
+    HapticFeedback.selectionClick();
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _selectedLines = {lineId});
+  }
+
+  void _toggleSelection(String lineId) {
+    setState(() {
+      final next = {...?_selectedLines};
+      if (!next.add(lineId)) next.remove(lineId);
+      _selectedLines = next.isEmpty ? null : next;
+    });
+  }
+
+  void _deleteSelected() {
+    final ids = _selectedLines;
+    if (ids == null) return;
+    final note = _store.activeNote;
+    if (note == null) return;
+    final title = note.lines.isNotEmpty ? note.lines.first : null;
+    if (title != null && ids.contains(title.id)) {
+      _store.setLineText(note.id, title.id, '');
+      ids.remove(title.id);
+    }
+    _store.deleteLines(note.id, ids);
+    setState(() => _selectedLines = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<AppStore>();
+    final theme = AppTheme.of(context);
+    final colors = theme.colors;
+    final t = store.strings;
+    final tabs = ['clipboard', ...store.notes.map((n) => n.id)];
+
+    if (!store.isCards) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_pages.hasClients) return;
+        final target = _indexFor(_store);
+        if (target < 0 || target >= tabs.length) return;
+        final current = _pages.page?.round();
+        if (current != target) _pages.jumpToPage(target);
+      });
+    }
+
+    final scaffold = Scaffold(
+      key: _scaffoldKey,
+      backgroundColor: theme.modern && !store.isCards ? colors.proBg : colors.bg,
+      drawer: _AppDrawer(
+        onNewNote: () {
+          Navigator.pop(context);
+          store.createNote();
+        },
+        onSelectNote: (id) {
+          Navigator.pop(context);
+          _selectTab(id);
+        },
+        onOpenHistory: () {
+          Navigator.pop(context);
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HistoryScreen()));
+        },
+        onOpenDebts: () {
+          Navigator.pop(context);
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DebtsScreen()));
+        },
+        onOpenCalendar: () {
+          Navigator.pop(context);
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CalendarScreen()));
+        },
+        onOpenCommands: () {
+          Navigator.pop(context);
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CommandsScreen()));
+        },
+        onOpenBackup: () {
+          Navigator.pop(context);
+          Future.delayed(const Duration(milliseconds: 250), () {
+            if (mounted && context.mounted) showBackupSheet(context);
+          });
+        },
+        onOpenLegal: () {
+          Navigator.pop(context);
+          Future.delayed(const Duration(milliseconds: 250), () {
+            if (mounted && context.mounted) showLegalSheet(context);
+          });
+        },
+      ),
+      body: SafeArea(
+        child: store.isCards
+            ? CardsView(
+                onMenu: () {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  _scaffoldKey.currentState?.openDrawer();
+                },
+                onSearch: () {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SearchScreen()));
+                },
+                onSettings: () {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  showSettingsSheet(context);
+                },
+              )
+            : Column(
+                children: [
+                  if (_selectedLines != null)
+                    _TopSelectionBar(
+                      count: _selectedLines!.length,
+                      onCancel: () => setState(() => _selectedLines = null),
+                      onDelete: _deleteSelected,
+                    )
+                  else
+                    AppTopBar(
+                      onMenu: () {
+                        FocusManager.instance.primaryFocus?.unfocus();
+                        _scaffoldKey.currentState?.openDrawer();
+                      },
+                      onSearch: () {
+                        FocusManager.instance.primaryFocus?.unfocus();
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SearchScreen()));
+                      },
+                      onSettings: () {
+                        FocusManager.instance.primaryFocus?.unfocus();
+                        showSettingsSheet(context);
+                      },
+                      menuLabel: t.t('a11y.menu'),
+                      searchLabel: t.t('a11y.search'),
+                      settingsLabel: t.t('settings.title'),
+                      modern: theme.modern,
+                    ),
+                  _NoteTabs(
+                    notes: store.notes,
+                    selectedTab: store.selectedTab,
+                    modern: theme.modern,
+                    onSelectClipboard: () => _selectTab('clipboard'),
+                    onSelectNote: _selectTab,
+                    onCloseNote: (id) {
+                      setState(() => _selectedLines = null);
+                      store.deleteNote(id);
+                    },
+                    onAddNote: () {
+                      setState(() => _selectedLines = null);
+                      store.createNote();
+                    },
+                    clipboardLabel: t.t('tab.clipboard'),
+                    addLabel: t.t('a11y.addNote'),
+                    closeLabel: t.t('a11y.closeNote'),
+                  ),
+                  Expanded(
+                    child: PageView.builder(
+                      controller: _pages,
+                      onPageChanged: _onPageChanged,
+                      itemCount: tabs.length,
+                      itemBuilder: (context, index) {
+                        if (index == 0) return const ClipboardView();
+                        final note = store.notes[index - 1];
+                        return NoteEditor(
+                          key: ValueKey('note-${note.id}'),
+                          noteId: note.id,
+                          selectedLineIds: _selectedLines,
+                          selectionMode: _selectedLines != null,
+                          onStartSelection: _startSelection,
+                          onToggleSelect: _toggleSelection,
+                          onOpenLink: (link, lineId) => showLinkDetailSheet(
+                            context,
+                            link: link,
+                            fromNote: true,
+                            lineId: lineId,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+    return PopScope(
+      canPop: _selectedLines == null,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _selectedLines != null) {
+          setState(() => _selectedLines = null);
+        }
+      },
+      child: scaffold,
+    );
+  }
+}
+
+class _TopSelectionBar extends StatelessWidget {
+  final int count;
+  final VoidCallback onCancel;
+  final VoidCallback onDelete;
+  const _TopSelectionBar({required this.count, required this.onCancel, required this.onDelete});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<AppStore>();
+    final t = store.strings;
+    final colors = AppTheme.of(context).colors;
+    return Container(
+      height: 56,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: colors.divider))),
+      child: Row(
+        children: [
+          IconButton(onPressed: onCancel, tooltip: t.t('a11y.cancelSelection'), icon: Icon(Icons.close, color: colors.text)),
+          Expanded(
+            child: Text(
+              count == 1 ? t.t('selection.one') : t.t('selection.many', {'count': '$count'}),
+              style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, fontSize: 15, color: colors.text),
+            ),
+          ),
+          IconButton(onPressed: onDelete, tooltip: t.t('a11y.deleteSelected'), icon: Icon(Icons.delete_outline, color: colors.danger)),
+        ],
+      ),
+    );
+  }
+}
+
+class _NoteTabs extends StatefulWidget {
+  final List<Note> notes;
+  final String selectedTab;
+  final bool modern;
+  final VoidCallback onSelectClipboard;
+  final ValueChanged<String> onSelectNote;
+  final ValueChanged<String> onCloseNote;
+  final VoidCallback onAddNote;
+  final String clipboardLabel;
+  final String addLabel;
+  final String closeLabel;
+  const _NoteTabs({
+    required this.notes,
+    required this.selectedTab,
+    required this.modern,
+    required this.onSelectClipboard,
+    required this.onSelectNote,
+    required this.onCloseNote,
+    required this.onAddNote,
+    required this.clipboardLabel,
+    required this.addLabel,
+    required this.closeLabel,
+  });
+
+  @override
+  State<_NoteTabs> createState() => _NoteTabsState();
+}
+
+class _NoteTabsState extends State<_NoteTabs> {
+  final Map<String, GlobalKey> _keys = {};
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void didUpdateWidget(covariant _NoteTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedTab != widget.selectedTab) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final context = _keys[widget.selectedTab]?.currentContext;
+        if (context != null) {
+          Scrollable.ensureVisible(context, duration: const Duration(milliseconds: 220), alignment: 0.5);
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppTheme.of(context).colors;
+    final activeClipboard = widget.selectedTab == 'clipboard';
+    return Container(
+      height: 44,
+      decoration: BoxDecoration(
+        color: widget.modern ? colors.proBg : colors.bg,
+        border: widget.modern ? null : Border(bottom: BorderSide(color: colors.divider)),
+      ),
+      child: Row(
+        children: [
+          InkWell(
+            onTap: widget.onSelectClipboard,
+            child: Container(
+              width: 48,
+              height: 44,
+              decoration: BoxDecoration(
+                color: widget.modern
+                    ? (activeClipboard ? colors.accentSoft : Colors.transparent)
+                    : colors.surface,
+                borderRadius: widget.modern ? BorderRadius.circular(12) : null,
+                border: widget.modern
+                    ? null
+                    : Border(right: BorderSide(color: colors.divider)),
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Icon(
+                    Icons.content_paste,
+                    size: 18,
+                    color: activeClipboard ? colors.text : colors.textSecondary,
+                  ),
+                  if (!widget.modern && activeClipboard)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: Container(height: 2, color: colors.accent),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              controller: _scroll,
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  ...widget.notes.map((note) {
+                    final key = _keys.putIfAbsent(note.id, () => GlobalKey());
+                    final active = note.id == widget.selectedTab;
+                    return Container(
+                      key: key,
+                      margin: widget.modern ? const EdgeInsets.symmetric(vertical: 6, horizontal: 2) : EdgeInsets.zero,
+                      decoration: BoxDecoration(
+                        color: widget.modern && active ? colors.accentSoft : Colors.transparent,
+                        borderRadius: widget.modern ? BorderRadius.circular(999) : null,
+                        border: !widget.modern && active
+                            ? Border(bottom: BorderSide(color: colors.accent, width: 2))
+                            : null,
+                      ),
+                      child: Row(
+                        children: [
+                          InkWell(
+                            onTap: () => widget.onSelectNote(note.id),
+                            child: Container(
+                              height: widget.modern ? 32 : 44,
+                              padding: EdgeInsets.only(left: widget.modern ? 10 : 16, right: widget.modern ? 2 : 2),
+                              alignment: Alignment.center,
+                              child: Text(
+                                note.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: 'Manrope',
+                                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                                  fontSize: 14,
+                                  color: active ? colors.text : colors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                          InkResponse(
+                            onTap: () => widget.onCloseNote(note.id),
+                            radius: 14,
+                            child: SizedBox(
+                              width: widget.modern ? 28 : 24,
+                              height: widget.modern ? 32 : 44,
+                              child: Icon(Icons.close, size: 12, color: colors.textSecondary),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                  InkWell(
+                    onTap: widget.onAddNote,
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Icon(Icons.add, size: 20, color: colors.text),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AppDrawer extends StatefulWidget {
+  final VoidCallback onNewNote;
+  final ValueChanged<String> onSelectNote;
+  final VoidCallback onOpenHistory;
+  final VoidCallback onOpenDebts;
+  final VoidCallback onOpenCalendar;
+  final VoidCallback onOpenCommands;
+  final VoidCallback onOpenBackup;
+  final VoidCallback onOpenLegal;
+  const _AppDrawer({
+    required this.onNewNote,
+    required this.onSelectNote,
+    required this.onOpenHistory,
+    required this.onOpenDebts,
+    required this.onOpenCalendar,
+    required this.onOpenCommands,
+    required this.onOpenBackup,
+    required this.onOpenLegal,
+  });
+
+  @override
+  State<_AppDrawer> createState() => _AppDrawerState();
+}
+
+class _AppDrawerState extends State<_AppDrawer> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<AppStore>();
+    final t = store.strings;
+    final colors = AppTheme.of(context).colors;
+    final visibleNotes = _expanded ? store.notes : store.notes.take(3).toList();
+    final width = MediaQuery.sizeOf(context).width * 0.82;
+    return Drawer(
+      width: width > 320 ? 320 : width,
+      backgroundColor: colors.bg,
+      shape: const RoundedRectangleBorder(),
+      child: SafeArea(
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: colors.divider))),
+              child: Row(
+                children: [
+                  const AppMark(size: 32),
+                  const SizedBox(width: 10),
+                  Text(
+                    t.t('app.name'),
+                    style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w800, fontSize: 18, color: colors.text),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  _DrawerRow(icon: Icons.add, label: t.t('tab.newNote'), onTap: widget.onNewNote),
+                  ...visibleNotes.map((note) => InkWell(
+                        onTap: () => widget.onSelectNote(note.id),
+                        child: Container(
+                          height: 44,
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.only(left: 52, right: 20),
+                          color: note.id == store.activeNoteId ? colors.surface : Colors.transparent,
+                          child: Text(
+                            note.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: 'Manrope',
+                              fontWeight: note.id == store.activeNoteId ? FontWeight.w700 : FontWeight.w500,
+                              fontSize: 15,
+                              color: note.id == store.activeNoteId ? colors.text : colors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      )),
+                  if (store.notes.length > 3)
+                    InkWell(
+                      onTap: () => setState(() => _expanded = !_expanded),
+                      child: Container(
+                        height: 40,
+                        padding: const EdgeInsets.only(left: 52, right: 20),
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          children: [
+                            Text(
+                              _expanded ? t.t('drawer.seeLess') : t.t('drawer.seeMore'),
+                              style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, fontSize: 13, color: colors.accent),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(_expanded ? Icons.expand_less : Icons.chevron_right, size: 16, color: colors.accent),
+                          ],
+                        ),
+                      ),
+                    ),
+                  Container(height: 1, color: colors.divider, margin: const EdgeInsets.symmetric(vertical: 8)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
+                    child: Row(
+                      children: [
+                        Icon(Icons.content_paste, size: 20, color: colors.textSecondary),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            t.t('clipboard.save'),
+                            style: TextStyle(fontFamily: 'Manrope', fontSize: 15, color: colors.text),
+                          ),
+                        ),
+                        Switch.adaptive(value: store.saveLinksEnabled, onChanged: store.setSaveLinksEnabled),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
+                    child: Row(
+                      children: [
+                        Icon(Icons.translate, size: 20, color: colors.textSecondary),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            t.t('more.language'),
+                            style: TextStyle(fontFamily: 'Manrope', fontSize: 15, color: colors.text),
+                          ),
+                        ),
+                        for (final language in ['es', 'en'])
+                          Padding(
+                            padding: const EdgeInsets.only(left: 5),
+                            child: InkWell(
+                              onTap: () => store.setLanguage(language),
+                              child: Container(
+                                width: 40,
+                                height: 30,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: store.language == language ? colors.accent : colors.surface,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: store.language == language ? colors.accent : colors.border),
+                                ),
+                                child: Text(
+                                  language.toUpperCase(),
+                                  style: TextStyle(
+                                    fontFamily: 'Manrope',
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                    color: store.language == language ? colors.white : colors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Container(height: 1, color: colors.divider, margin: const EdgeInsets.symmetric(vertical: 8)),
+                  _DrawerRow(icon: Icons.history, label: t.t('history.title'), onTap: widget.onOpenHistory),
+                  _DrawerRow(icon: Icons.payments_outlined, label: t.t('debts.title'), onTap: widget.onOpenDebts),
+                  _DrawerRow(icon: Icons.calendar_month_outlined, label: t.t('calendar.title'), onTap: widget.onOpenCalendar),
+                  _DrawerRow(icon: Icons.tag, label: t.t('commands.title'), onTap: widget.onOpenCommands),
+                  _DrawerRow(icon: Icons.download_outlined, label: t.t('backup.title'), onTap: widget.onOpenBackup),
+                  Container(height: 1, color: colors.divider, margin: const EdgeInsets.symmetric(vertical: 8)),
+                  _DrawerRow(icon: Icons.info_outline, label: t.t('drawer.legal'), onTap: widget.onOpenLegal),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DrawerRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const _DrawerRow({required this.icon, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppTheme.of(context).colors;
+    return InkWell(
+      onTap: onTap,
+      child: SizedBox(
+        height: 48,
+        child: Row(
+          children: [
+            const SizedBox(width: 20),
+            Icon(icon, size: 20, color: colors.textSecondary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(fontFamily: 'Manrope', fontSize: 15, color: colors.text),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+

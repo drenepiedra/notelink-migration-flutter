@@ -1,0 +1,97 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:provider/provider.dart';
+
+import 'core/store.dart';
+import 'screens/home_screen.dart';
+import 'screens/onboarding_screen.dart';
+import 'services/notifications.dart';
+import 'theme/app_theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('es');
+  await initializeDateFormatting('en');
+  final store = AppStore();
+  await store.load();
+  try {
+    await NotificationService.initialize();
+    unawaited(NotificationService.sync(store.calendarEntries, store.strings));
+  } catch (_) {
+    // Notifications are optional; never block startup.
+  }
+  runApp(
+    ChangeNotifierProvider.value(
+      value: store,
+      child: const NoteLinkApp(),
+    ),
+  );
+}
+
+class NoteLinkApp extends StatelessWidget {
+  const NoteLinkApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    context.select<AppStore, String>(
+      (store) => '${store.darkMode}|${store.appearance}|${store.colorTheme}|${store.language}|${store.fontScale}',
+    );
+    final store = context.read<AppStore>();
+    final palette = getPalette(store.colorTheme);
+    final base = (palette?.dark ?? store.darkMode) ? darkColors : lightColors;
+    final colors = palette != null ? applyPalette(base, palette) : base;
+    final dark = palette?.dark ?? store.darkMode;
+    final overlayStyle = dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark;
+    return AppTheme(
+      colors: colors,
+      dark: dark,
+      modern: store.appearance == 'pro',
+      fontScale: store.fontScale,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: overlayStyle.copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: colors.bg,
+          systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+        ),
+        child: MaterialApp(
+          title: 'NoteLink',
+          debugShowCheckedModeBanner: false,
+          theme: buildMaterialTheme(colors, dark),
+          locale: Locale(store.language),
+          supportedLocales: const [Locale('es'), Locale('en')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(store.fontScale),
+            ),
+            child: child ?? const SizedBox.shrink(),
+          ),
+          home: const _AppGate(),
+        ),
+      ),
+    );
+  }
+}
+
+class _AppGate extends StatelessWidget {
+  const _AppGate();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<AppStore>();
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 220),
+      child: store.hasSeenOnboarding
+          ? const HomeScreen(key: ValueKey('home'))
+          : const OnboardingScreen(key: ValueKey('onboarding')),
+    );
+  }
+}

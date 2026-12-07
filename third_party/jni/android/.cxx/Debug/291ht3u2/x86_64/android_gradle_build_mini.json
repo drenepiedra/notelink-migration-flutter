@@ -1,0 +1,27 @@
+{
+  "buildFiles": [
+    "C:\\xampp\\htdocs\\notelink-migration-flutter\\third_party\\jni\\src\\CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "C:\\Android\\Sdk\\cmake\\3.22.1\\bin\\ninja.exe",
+      "-C",
+      "C:\\xampp\\htdocs\\notelink-migration-flutter\\third_party\\jni\\android\\.cxx\\Debug\\291ht3u2\\x86_64",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "C:\\Android\\Sdk\\cmake\\3.22.1\\bin\\ninja.exe",
+    "-C",
+    "C:\\xampp\\htdocs\\notelink-migration-flutter\\third_party\\jni\\android\\.cxx\\Debug\\291ht3u2\\x86_64",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "jni::@6890427a1f51a3e7e1df": {
+      "artifactName": "jni",
+      "abi": "x86_64",
+      "output": "C:\\xampp\\htdocs\\notelink-migration-flutter\\build\\jni\\intermediates\\cxx\\Debug\\291ht3u2\\obj\\x86_64\\libdartjni.so",
+      "runtimeFiles": []
+    }
+  }
+}

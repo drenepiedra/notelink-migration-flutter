@@ -1,0 +1,6 @@
+# ninja log v5
+35	1071	8179832037237092	CMakeFiles/jni.dir/include/dart_api_dl.c.o	87ec2114f0592fd5
+23	1327	8179832039768571	CMakeFiles/jni.dir/dartjni.c.o	490e89f2e533c86c
+1	2250	8179832048899682	CMakeFiles/jni.dir/third_party/global_jni_env.c.o	66ae1c38f9672ffa
+2251	2452	8179832051000777	C:/xampp/htdocs/notelink-migration-flutter/build/jni/intermediates/cxx/RelWithDebInfo/65y4a2l2/obj/arm64-v8a/libdartjni.so	d9f204fe647ef6ea
+42	987	8179869117485939	C:/xampp/htdocs/notelink-migration-flutter/build/jni/intermediates/cxx/RelWithDebInfo/65y4a2l2/obj/arm64-v8a/libdartjni.so	d9f204fe647ef6ea
