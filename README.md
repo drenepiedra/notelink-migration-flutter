@@ -10,9 +10,10 @@ Android 7.0+.
 
 ## APK/AAB para probar y publicar
 
-- `NoteLink-1.0.0.apk` (raíz) — release universal para instalar en el móvil.
-- `NoteLink-1.0.0.aab` (raíz) — bundle firmado para subir a Play Console.
-- `dist/NoteLink-1.0.0.apk` y `dist/NoteLink-1.0.0.aab` — mismas compilaciones.
+- `NoteLink-1.0.0.apk` (raíz) y `dist/NoteLink-1.0.0.apk` — release universal para
+  instalar en el móvil.
+- El bundle para Play (`NoteLink-1.0.0.aab` / `dist/NoteLink-1.0.0.aab`) se genera
+  localmente con `flutter build appbundle --release`; no se guarda en git por tamaño.
 
 Versión: `versionName 1.0.0` / `versionCode 5` (el `4` del proyecto React Native
 queda atrás; Play exige un código mayor que el último subido). Firmado con la
