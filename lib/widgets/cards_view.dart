@@ -397,6 +397,7 @@ class _CardsViewState extends State<CardsView> {
               onLongPress: () async {
                 final confirmed = await showDialog<bool>(
                   context: context,
+                  useSafeArea: true,
                   builder: (context) => AlertDialog(
                     title: Text(t.t('folders.deleteTitle')),
                     content: Text(t.t('folders.deleteBody', {'name': folder.name})),
@@ -552,7 +553,15 @@ class _CardEditorScreen extends StatelessWidget {
                     onPressed: () => Navigator.pop(context),
                     icon: Icon(Icons.chevron_left, size: 24, color: colors.text),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      note.name.isEmpty ? t.t('note.untitled') : note.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, fontSize: 15, color: colors.text),
+                    ),
+                  ),
                   IconButton(
                     tooltip: t.t('folders.moveTo'),
                     onPressed: () async {

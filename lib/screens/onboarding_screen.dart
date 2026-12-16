@@ -102,79 +102,67 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 onPageChanged: (index) => setState(() => _index = index),
                 itemBuilder: (context, index) {
                   final slide = slides[index];
-                  return LayoutBuilder(
-                    builder: (context, constraints) {
-                      return SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 8),
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(minHeight: constraints.maxHeight - 16),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              slide.demo,
-                              const SizedBox(height: 22),
-                              Text(
-                                slide.title,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontFamily: 'Manrope',
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 24,
-                                  letterSpacing: -0.4,
-                                  color: colors.text,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                slide.body,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontFamily: 'Manrope',
-                                  fontSize: 15,
-                                  height: 1.4,
-                                  color: colors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 18),
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 330),
-                                child: Column(
-                                  children: slide.bullets.map(
-                                    (bullet) => Padding(
-                                      padding: const EdgeInsets.only(bottom: 9),
-                                      child: Row(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Container(
-                                            width: 6,
-                                            height: 6,
-                                            margin: const EdgeInsets.only(top: 7),
-                                            decoration: BoxDecoration(color: colors.accent, shape: BoxShape.circle),
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            child: Text(
-                                              bullet,
-                                              style: TextStyle(
-                                                fontFamily: 'Manrope',
-                                                fontSize: 14,
-                                                height: 1.35,
-                                                color: colors.text,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ).toList(),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                            ],
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 4),
+                        slide.demo,
+                        const SizedBox(height: 26),
+                        Text(
+                          slide.title,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'Manrope',
+                            fontWeight: FontWeight.w800,
+                            fontSize: 24,
+                            letterSpacing: -0.4,
+                            color: colors.text,
                           ),
                         ),
-                      );
-                    },
+                        const SizedBox(height: 10),
+                        Text(
+                          slide.body,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'Manrope',
+                            fontSize: 15,
+                            height: 1.4,
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        ...slide.bullets.map(
+                          (bullet) => Padding(
+                            padding: const EdgeInsets.only(bottom: 9),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  margin: const EdgeInsets.only(top: 7),
+                                  decoration: BoxDecoration(color: colors.accent, shape: BoxShape.circle),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    bullet,
+                                    style: TextStyle(
+                                      fontFamily: 'Manrope',
+                                      fontSize: 14,
+                                      height: 1.35,
+                                      color: colors.text,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                      ],
+                    ),
                   );
                 },
               ),
@@ -228,20 +216,18 @@ class _Slide {
 
 class _DemoFrame extends StatelessWidget {
   final Widget child;
-  final bool tall;
-  const _DemoFrame({required this.child, this.tall = false});
+  const _DemoFrame({required this.child});
 
   @override
   Widget build(BuildContext context) {
     final colors = AppTheme.of(context).colors;
     return Container(
-      height: tall ? 244 : 214,
+      height: 250,
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: colors.divider, width: 0.7),
       ),
       child: child,
     );
@@ -269,25 +255,22 @@ class _NotesDemo extends StatelessWidget {
           children: rows.map((row) {
             final total = row.$4;
             return Container(
-              height: 42,
+              height: 48,
               decoration: BoxDecoration(
                 color: total ? colors.totalTint : Colors.transparent,
                 border: Border(bottom: BorderSide(color: colors.divider)),
               ),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   SizedBox(
-                    width: 26,
-                    child: Center(
-                      child: Text(
-                        row.$1,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 11, color: colors.textSecondary),
-                      ),
+                    width: 38,
+                    child: Text(
+                      row.$1,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 11, color: colors.textSecondary),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   if (total)
                     Container(
                       width: 7,
@@ -298,8 +281,6 @@ class _NotesDemo extends StatelessWidget {
                   Expanded(
                     child: Text(
                       row.$2,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontFamily: 'Manrope',
                         fontWeight: total ? FontWeight.w700 : FontWeight.w500,
@@ -341,10 +322,9 @@ class _LinksDemo extends StatelessWidget {
     ];
     return _DemoFrame(
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               color: colors.accentSoft,
               borderRadius: BorderRadius.circular(10),
@@ -371,10 +351,10 @@ class _LinksDemo extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           ...rows.map((row) => Container(
-                margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.all(8),
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color: colors.card,
                   borderRadius: BorderRadius.circular(12),
@@ -382,16 +362,16 @@ class _LinksDemo extends StatelessWidget {
                 child: Row(
                   children: [
                     Container(
-                      width: 38,
-                      height: 38,
+                      width: 42,
+                      height: 42,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: colorFromHex(row.$2),
-                        borderRadius: BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
                         row.$1,
-                        style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w800, fontSize: 17, color: colors.thumbLetter),
+                        style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w800, fontSize: 18, color: colors.thumbLetter),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -430,66 +410,46 @@ class _CommandsDemo extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppTheme.of(context).colors;
     final rows = [
-      (r'+', t.t('onboarding.demos.income'), t.t('onboarding.demos.exIncome'), colors.income),
-      ('//', t.t('onboarding.demos.comment'), t.t('onboarding.demos.exComment'), colors.textSecondary),
-      ('?', t.t('onboarding.demos.whatIf'), t.t('onboarding.demos.exWhatIf'), colors.accent),
-      ('#', t.t('onboarding.demos.section'), t.t('onboarding.demos.exSection'), colors.totalDot),
-      ('Σ', t.t('onboarding.demos.sum'), t.t('onboarding.demos.exSum'), colors.text),
-      ('Σ', t.t('onboarding.demos.summary'), t.t('onboarding.demos.exSummary'), colors.accent),
-      ('Aa', t.t('onboarding.demos.variable'), t.t('onboarding.demos.exVariable'), colors.income),
+      ('+', t.t('onboarding.demos.exIncome'), colors.income),
+      ('//', t.t('onboarding.demos.exComment'), colors.textSecondary),
+      ('?', t.t('onboarding.demos.exWhatIf'), colors.accent),
+      ('#', t.t('onboarding.demos.exSection'), colors.totalDot),
+      ('Σ', t.t('onboarding.demos.exSum'), colors.text),
+      ('Σ', t.t('onboarding.demos.exSummary'), colors.accent),
     ];
     return _DemoFrame(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
         children: rows.map((row) {
           return Container(
-            height: 24,
-            margin: const EdgeInsets.only(bottom: 2),
-            child: Row(
+            width: 148,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: colors.card,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colors.divider),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  width: 44,
-                  height: 20,
-                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
-                    color: colors.accentSoft,
-                    borderRadius: BorderRadius.circular(5),
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
                     row.$1,
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontFamily: 'JetBrainsMono',
-                      fontWeight: FontWeight.w700,
-                      fontSize: 9,
-                      color: colors.chipText,
-                    ),
+                    style: TextStyle(fontFamily: 'JetBrainsMono', fontWeight: FontWeight.w700, fontSize: 12, color: row.$3),
                   ),
                 ),
-                const SizedBox(width: 7),
-                SizedBox(
-                  width: 76,
-                  child: Text(
-                    row.$2,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: 'Manrope',
-                      fontWeight: FontWeight.w700,
-                      fontSize: 11,
-                      color: colors.text,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    row.$3,
-                    maxLines: 1,
-                    textAlign: TextAlign.right,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 9, color: row.$4),
-                  ),
+                const SizedBox(height: 6),
+                Text(
+                  row.$2,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 10, color: colors.text),
                 ),
               ],
             ),
@@ -611,7 +571,6 @@ class _LineActionsDemo extends StatelessWidget {
       (Icons.delete_outline, t.t('menu.delete')),
     ];
     return _DemoFrame(
-      tall: true,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

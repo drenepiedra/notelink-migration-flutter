@@ -70,14 +70,9 @@ class AppColors {
     Color? totalDot,
     Color? totalTint,
     Color? chipText,
-    Color? thumbLetter,
     Color? activeRow,
     Color? danger,
-    Color? white,
     Color? card,
-    Color? scrim,
-    Color? priceSheetScrim,
-    Color? menuDivider,
   }) =>
       AppColors(
         bg: bg ?? this.bg,
@@ -96,15 +91,73 @@ class AppColors {
         totalDot: totalDot ?? this.totalDot,
         totalTint: totalTint ?? this.totalTint,
         chipText: chipText ?? this.chipText,
-        thumbLetter: thumbLetter ?? this.thumbLetter,
+        thumbLetter: thumbLetter,
         activeRow: activeRow ?? this.activeRow,
         danger: danger ?? this.danger,
-        white: white ?? this.white,
+        white: white,
         card: card ?? this.card,
-        scrim: scrim ?? this.scrim,
-        priceSheetScrim: priceSheetScrim ?? this.priceSheetScrim,
-        menuDivider: menuDivider ?? this.menuDivider,
+        scrim: scrim,
+        priceSheetScrim: priceSheetScrim,
+        menuDivider: menuDivider,
       );
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is AppColors &&
+        other.bg == bg &&
+        other.proBg == proBg &&
+        other.surface == surface &&
+        other.keyBar == keyBar &&
+        other.text == text &&
+        other.textSecondary == textSecondary &&
+        other.textBody == textBody &&
+        other.divider == divider &&
+        other.border == border &&
+        other.accent == accent &&
+        other.accentSoft == accentSoft &&
+        other.accentSoftText == accentSoftText &&
+        other.income == income &&
+        other.totalDot == totalDot &&
+        other.totalTint == totalTint &&
+        other.chipText == chipText &&
+        other.thumbLetter == thumbLetter &&
+        other.activeRow == activeRow &&
+        other.danger == danger &&
+        other.white == white &&
+        other.card == card &&
+        other.scrim == scrim &&
+        other.priceSheetScrim == priceSheetScrim &&
+        other.menuDivider == menuDivider;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+        bg,
+        proBg,
+        surface,
+        keyBar,
+        text,
+        textSecondary,
+        textBody,
+        divider,
+        border,
+        accent,
+        accentSoft,
+        accentSoftText,
+        income,
+        totalDot,
+        totalTint,
+        chipText,
+        thumbLetter,
+        activeRow,
+        danger,
+        white,
+        card,
+        scrim,
+        priceSheetScrim,
+        menuDivider,
+      ]);
 }
 
 const lightColors = AppColors(
@@ -166,12 +219,9 @@ class Palette {
   final String labelKey;
   final bool dark;
   final Color bg;
-  final Color proBg;
-  final Color surface;
   final Color card;
   final Color keyBar;
   final Color chip;
-  final Color chipText;
   final Color text;
   final Color muted;
   final Color divider;
@@ -179,20 +229,14 @@ class Palette {
   final Color number;
   final Color income;
   final Color danger;
-  final Color totalDot;
-  final Color totalTint;
-  final Color activeRow;
   const Palette({
     required this.id,
     required this.labelKey,
     required this.dark,
     required this.bg,
-    required this.proBg,
-    required this.surface,
     required this.card,
     required this.keyBar,
     required this.chip,
-    required this.chipText,
     required this.text,
     required this.muted,
     required this.divider,
@@ -200,9 +244,6 @@ class Palette {
     required this.number,
     required this.income,
     required this.danger,
-    required this.totalDot,
-    required this.totalTint,
-    required this.activeRow,
   });
 }
 
@@ -212,12 +253,9 @@ const List<Palette> palettes = [
     labelKey: 'settings.themeLight',
     dark: false,
     bg: Color(0xFFF6F8FA),
-    proBg: Color(0xFFEDF1F5),
-    surface: Color(0xFFEDF1F5),
     card: Color(0xFFFFFFFF),
     keyBar: Color(0xFFF6F8FA),
-    chip: Color(0xFFDDF4FF),
-    chipText: Color(0xFF0550AE),
+    chip: Color(0xFFF6F8FA),
     text: Color(0xFF1F2328),
     muted: Color(0xFF656D76),
     divider: Color(0xFFD0D7DE),
@@ -225,21 +263,15 @@ const List<Palette> palettes = [
     number: Color(0xFF0969DA),
     income: Color(0xFF1A7F37),
     danger: Color(0xFFCF222E),
-    totalDot: Color(0xFF0969DA),
-    totalTint: Color(0xFFDDF4FF),
-    activeRow: Color(0xFFEEF6FF),
   ),
   Palette(
     id: 'dark',
     labelKey: 'settings.themeDark',
     dark: true,
     bg: Color(0xFF0D1117),
-    proBg: Color(0xFF090C10),
-    surface: Color(0xFF161B22),
     card: Color(0xFF161B22),
     keyBar: Color(0xFF0D1117),
-    chip: Color(0xFF1F6FEB),
-    chipText: Color(0xFFE6EDF3),
+    chip: Color(0xFF21262D),
     text: Color(0xFFE6EDF3),
     muted: Color(0xFF8B949E),
     divider: Color(0xFF30363D),
@@ -247,21 +279,15 @@ const List<Palette> palettes = [
     number: Color(0xFF58A6FF),
     income: Color(0xFF3FB950),
     danger: Color(0xFFF85149),
-    totalDot: Color(0xFF58A6FF),
-    totalTint: Color(0xFF172A44),
-    activeRow: Color(0xFF161F2B),
   ),
   Palette(
     id: 'dimmed',
     labelKey: 'settings.themeDimmed',
     dark: true,
     bg: Color(0xFF22272E),
-    proBg: Color(0xFF1C2128),
-    surface: Color(0xFF2D333B),
     card: Color(0xFF2D333B),
     keyBar: Color(0xFF22272E),
-    chip: Color(0xFF1F4B78),
-    chipText: Color(0xFFADBAC7),
+    chip: Color(0xFF373E47),
     text: Color(0xFFADBAC7),
     muted: Color(0xFF768390),
     divider: Color(0xFF444C56),
@@ -269,21 +295,15 @@ const List<Palette> palettes = [
     number: Color(0xFF539BF5),
     income: Color(0xFF57AB5A),
     danger: Color(0xFFE5534B),
-    totalDot: Color(0xFF539BF5),
-    totalTint: Color(0xFF1E344A),
-    activeRow: Color(0xFF2A313A),
   ),
   Palette(
     id: 'contrast',
     labelKey: 'settings.themeContrast',
     dark: true,
     bg: Color(0xFF010409),
-    proBg: Color(0xFF000000),
-    surface: Color(0xFF0D1117),
     card: Color(0xFF0D1117),
     keyBar: Color(0xFF010409),
-    chip: Color(0xFF1B4E8F),
-    chipText: Color(0xFFF0F6FC),
+    chip: Color(0xFF21262D),
     text: Color(0xFFF0F6FC),
     muted: Color(0xFF9198A1),
     divider: Color(0xFF3D444D),
@@ -291,21 +311,15 @@ const List<Palette> palettes = [
     number: Color(0xFF71B7FF),
     income: Color(0xFF26CD4D),
     danger: Color(0xFFFF7B72),
-    totalDot: Color(0xFF71B7FF),
-    totalTint: Color(0xFF0B2A4A),
-    activeRow: Color(0xFF111A24),
   ),
   Palette(
     id: 'sepia',
     labelKey: 'settings.themeSepia',
     dark: false,
     bg: Color(0xFFF2E9D8),
-    proBg: Color(0xFFE8DCC6),
-    surface: Color(0xFFE8DCC6),
     card: Color(0xFFFBF4E4),
     keyBar: Color(0xFFEDE1C9),
-    chip: Color(0xFFEAD8B5),
-    chipText: Color(0xFF6B430F),
+    chip: Color(0xFFF5EAD4),
     text: Color(0xFF3B3226),
     muted: Color(0xFF7A6A55),
     divider: Color(0xFFE0D3B8),
@@ -313,21 +327,15 @@ const List<Palette> palettes = [
     number: Color(0xFF9A5B13),
     income: Color(0xFF4C7A34),
     danger: Color(0xFFB23A2E),
-    totalDot: Color(0xFF9A5B13),
-    totalTint: Color(0xFFF3E4C8),
-    activeRow: Color(0xFFEDE1C9),
   ),
   Palette(
     id: 'ocean',
     labelKey: 'settings.themeOcean',
     dark: true,
     bg: Color(0xFF0B1F2A),
-    proBg: Color(0xFF081820),
-    surface: Color(0xFF102A38),
     card: Color(0xFF102A38),
     keyBar: Color(0xFF0B1F2A),
-    chip: Color(0xFF15566E),
-    chipText: Color(0xFFD7EAF3),
+    chip: Color(0xFF16394A),
     text: Color(0xFFD7EAF3),
     muted: Color(0xFF7FA3B5),
     divider: Color(0xFF1E4356),
@@ -335,113 +343,10 @@ const List<Palette> palettes = [
     number: Color(0xFF4CC9F0),
     income: Color(0xFF56D364),
     danger: Color(0xFFFF7B72),
-    totalDot: Color(0xFF4CC9F0),
-    totalTint: Color(0xFF0E3445),
-    activeRow: Color(0xFF123443),
-  ),
-  Palette(
-    id: 'forest',
-    labelKey: 'settings.themeForest',
-    dark: true,
-    bg: Color(0xFF0B1A12),
-    proBg: Color(0xFF08140E),
-    surface: Color(0xFF12291C),
-    card: Color(0xFF12291C),
-    keyBar: Color(0xFF0B1A12),
-    chip: Color(0xFF1B4A2F),
-    chipText: Color(0xFFDDF5E6),
-    text: Color(0xFFE3F1E7),
-    muted: Color(0xFF8FB8A0),
-    divider: Color(0xFF1E4030),
-    border: Color(0xFF2A5741),
-    number: Color(0xFF5BD68A),
-    income: Color(0xFF7BE495),
-    danger: Color(0xFFFF7B72),
-    totalDot: Color(0xFF5BD68A),
-    totalTint: Color(0xFF163524),
-    activeRow: Color(0xFF143020),
-  ),
-  Palette(
-    id: 'rose',
-    labelKey: 'settings.themeRose',
-    dark: false,
-    bg: Color(0xFFFFF5F7),
-    proBg: Color(0xFFFBE8EE),
-    surface: Color(0xFFFDEAF0),
-    card: Color(0xFFFFFFFF),
-    keyBar: Color(0xFFFFF5F7),
-    chip: Color(0xFFFBD5E1),
-    chipText: Color(0xFF9C1149),
-    text: Color(0xFF3B1F28),
-    muted: Color(0xFF8A6570),
-    divider: Color(0xFFF3D5DE),
-    border: Color(0xFFEEC2CE),
-    number: Color(0xFFC2185B),
-    income: Color(0xFF2E7D32),
-    danger: Color(0xFFC62828),
-    totalDot: Color(0xFFAD1457),
-    totalTint: Color(0xFFFCE4EC),
-    activeRow: Color(0xFFFDE7EE),
-  ),
-  Palette(
-    id: 'sand',
-    labelKey: 'settings.themeSand',
-    dark: false,
-    bg: Color(0xFFF7F1E7),
-    proBg: Color(0xFFEFE6D8),
-    surface: Color(0xFFEFE6D8),
-    card: Color(0xFFFFFDF9),
-    keyBar: Color(0xFFF7F1E7),
-    chip: Color(0xFFEADCC7),
-    chipText: Color(0xFF6B430F),
-    text: Color(0xFF3A2F23),
-    muted: Color(0xFF7C6A56),
-    divider: Color(0xFFE2D5C2),
-    border: Color(0xFFD6C4AC),
-    number: Color(0xFF8A5A1B),
-    income: Color(0xFF3F7A3F),
-    danger: Color(0xFFB23A2E),
-    totalDot: Color(0xFF9A5B13),
-    totalTint: Color(0xFFF3E7D5),
-    activeRow: Color(0xFFEFE3D1),
-  ),
-  Palette(
-    id: 'midnight',
-    labelKey: 'settings.themeMidnight',
-    dark: true,
-    bg: Color(0xFF000000),
-    proBg: Color(0xFF000000),
-    surface: Color(0xFF101014),
-    card: Color(0xFF0A0A0C),
-    keyBar: Color(0xFF000000),
-    chip: Color(0xFF1B1B33),
-    chipText: Color(0xFFD6D6FF),
-    text: Color(0xFFF5F5F7),
-    muted: Color(0xFF9A9AA5),
-    divider: Color(0xFF202027),
-    border: Color(0xFF2C2C36),
-    number: Color(0xFF7C9CFF),
-    income: Color(0xFF4ADE80),
-    danger: Color(0xFFFF6B6B),
-    totalDot: Color(0xFFA78BFA),
-    totalTint: Color(0xFF151327),
-    activeRow: Color(0xFF121218),
   ),
 ];
 
-const List<String> paletteIds = [
-  'auto',
-  'light',
-  'dark',
-  'dimmed',
-  'contrast',
-  'sepia',
-  'ocean',
-  'forest',
-  'rose',
-  'sand',
-  'midnight',
-];
+const List<String> paletteIds = ['auto', 'light', 'dark', 'dimmed', 'contrast', 'sepia', 'ocean'];
 
 Palette? getPalette(String id) {
   if (id == 'auto') return null;
@@ -451,10 +356,13 @@ Palette? getPalette(String id) {
   return null;
 }
 
-AppColors applyPalette(AppColors base, Palette p) => base.copyWith(
+/// Builds a complete, self-consistent palette. Keeping every token derived
+/// from the palette (instead of mixing it with the light/dark base) is what
+/// makes switching themes reliable: no leftover colors from the previous mode.
+AppColors paletteColors(Palette p) => AppColors(
       bg: p.bg,
-      proBg: p.proBg,
-      surface: p.surface,
+      proBg: p.bg,
+      surface: p.chip,
       keyBar: p.keyBar,
       text: p.text,
       textSecondary: p.muted,
@@ -463,20 +371,27 @@ AppColors applyPalette(AppColors base, Palette p) => base.copyWith(
       border: p.border,
       accent: p.number,
       accentSoft: p.chip,
-      accentSoftText: p.chipText,
+      accentSoftText: p.number,
       income: p.income,
-      totalDot: p.totalDot,
-      totalTint: p.totalTint,
-      chipText: p.chipText,
-      thumbLetter: lightColors.thumbLetter,
-      activeRow: p.activeRow,
+      totalDot: p.number,
+      totalTint: p.chip,
+      chipText: p.number,
+      thumbLetter: const Color(0xFF1F2328),
+      activeRow: p.chip,
       danger: p.danger,
-      white: lightColors.white,
+      white: const Color(0xFFFFFFFF),
       card: p.card,
-      scrim: p.dark ? darkColors.scrim : lightColors.scrim,
-      priceSheetScrim: p.dark ? darkColors.priceSheetScrim : lightColors.priceSheetScrim,
+      scrim: p.dark ? const Color(0x99000000) : const Color(0x331F2328),
+      priceSheetScrim: p.dark ? const Color(0x8C000000) : const Color(0x331F2328),
       menuDivider: p.divider,
     );
+
+/// Colors used by a theme swatch preview (works for "auto" too).
+AppColors previewColors(String paletteId, {required bool darkMode}) {
+  final palette = getPalette(paletteId);
+  if (palette == null) return darkMode ? darkColors : lightColors;
+  return paletteColors(palette);
+}
 
 class AppTheme extends InheritedWidget {
   final AppColors colors;

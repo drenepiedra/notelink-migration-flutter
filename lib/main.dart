@@ -41,9 +41,9 @@ class NoteLinkApp extends StatelessWidget {
       (store) => '${store.darkMode}|${store.appearance}|${store.colorTheme}|${store.language}|${store.fontScale}',
     );
     final store = context.read<AppStore>();
-    final palette = getPalette(store.colorTheme);
-    final base = (palette?.dark ?? store.darkMode) ? darkColors : lightColors;
-    final colors = palette != null ? applyPalette(base, palette) : base;
+    final base = store.darkMode ? darkColors : lightColors;
+    final palette = store.appearance == 'pro' ? getPalette(store.colorTheme) : null;
+    final colors = palette != null ? paletteColors(palette) : base;
     final dark = palette?.dark ?? store.darkMode;
     final overlayStyle = dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark;
     return AppTheme(
@@ -61,6 +61,8 @@ class NoteLinkApp extends StatelessWidget {
           title: 'NoteLink',
           debugShowCheckedModeBanner: false,
           theme: buildMaterialTheme(colors, dark),
+          themeAnimationDuration: const Duration(milliseconds: 240),
+          themeAnimationCurve: Curves.easeOutCubic,
           locale: Locale(store.language),
           supportedLocales: const [Locale('es'), Locale('en')],
           localizationsDelegates: const [

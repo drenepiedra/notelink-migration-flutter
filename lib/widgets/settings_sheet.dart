@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../core/evaluator.dart';
-import '../core/models.dart';
 import '../core/note_calc.dart';
+import '../core/share_content.dart';
 import '../core/store.dart';
+import '../services/share_image.dart';
 import '../theme/app_theme.dart';
 import 'common.dart';
 
@@ -29,6 +28,7 @@ class _SettingsSheet extends StatelessWidget {
     final store = context.watch<AppStore>();
     final t = store.strings;
     final colors = AppTheme.of(context).colors;
+    final theme = AppTheme.of(context);
     return SafeArea(
       top: false,
       child: ConstrainedBox(
@@ -77,16 +77,17 @@ class _SettingsSheet extends StatelessWidget {
                       ),
                     ],
                   ),
-                  _Section(
-                    label: t.t('settings.general'),
-                    children: [
-                      _SwitchRow(
-                        label: t.t('clipboard.save'),
-                        value: store.saveLinksEnabled,
-                        onChanged: store.setSaveLinksEnabled,
-                      ),
-                    ],
-                  ),
+                  if (!theme.modern)
+                    _Section(
+                      label: t.t('settings.general'),
+                      children: [
+                        _SwitchRow(
+                          label: t.t('clipboard.save'),
+                          value: store.saveLinksEnabled,
+                          onChanged: store.setSaveLinksEnabled,
+                        ),
+                      ],
+                    ),
                   _Section(
                     label: t.t('settings.appearance'),
                     children: [
@@ -127,18 +128,15 @@ class _SettingsSheet extends StatelessWidget {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 14),
-                            Row(
-                              children: [
-                                Expanded(child: SectionLabel(t.t('settings.proTheme'))),
-                                Flexible(
-                                  child: Text(
+                            if (store.appearance == 'pro') ...[
+                              const SizedBox(height: 14),
+                              Row(
+                                children: [
+                                  Expanded(child: SectionLabel(t.t('settings.proTheme'))),
+                                  Text(
                                     store.colorTheme == 'auto'
                                         ? t.t('settings.proThemeAuto')
                                         : t.t(getPalette(store.colorTheme)?.labelKey ?? 'settings.proThemeAuto'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.right,
                                     style: TextStyle(
                                       fontFamily: 'Manrope',
                                       fontWeight: FontWeight.w700,
@@ -146,43 +144,36 @@ class _SettingsSheet extends StatelessWidget {
                                       color: colors.textSecondary,
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 10,
-                              runSpacing: 10,
-                              children: [
-                                _ThemeSwatch(
-                                  id: 'auto',
-                                  label: t.t('settings.proThemeAuto'),
-                                  selected: store.colorTheme == 'auto',
-                                  background: store.darkMode ? darkColors.bg : lightColors.bg,
-                                  card: store.darkMode ? darkColors.card : lightColors.card,
-                                  accent: store.darkMode ? darkColors.accent : lightColors.accent,
-                                ),
-                                ...palettes.map((p) => _ThemeSwatch(
-                                      id: p.id,
-                                      label: t.t(p.labelKey),
-                                      selected: store.colorTheme == p.id,
-                                      background: p.bg,
-                                      card: p.card,
-                                      accent: p.number,
-                                    )),
-                              ],
-                            ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 12,
+                                children: [
+                                  _ThemeSwatch(
+                                    id: 'auto',
+                                    label: t.t('settings.proThemeAuto'),
+                                    selected: store.colorTheme == 'auto',
+                                    preview: previewColors('auto', darkMode: store.darkMode),
+                                  ),
+                                  ...palettes.map((p) => _ThemeSwatch(
+                                        id: p.id,
+                                        label: t.t(p.labelKey),
+                                        selected: store.colorTheme == p.id,
+                                        preview: paletteColors(p),
+                                      )),
+                                ],
+                              ),
+                            ],
                           ],
                         ),
                       ),
                       _divider(colors),
                       _SwitchRow(
                         label: t.t('more.darkMode'),
-                        value: store.colorTheme == 'auto' ? store.darkMode : (getPalette(store.colorTheme)?.dark ?? store.darkMode),
-                        onChanged: (value) {
-                          if (store.colorTheme != 'auto') store.setColorTheme('auto');
-                          store.setDarkMode(value);
-                        },
+                        value: theme.dark,
+                        onChanged: store.setDarkMode,
                       ),
                       _divider(colors),
                       _SwitchRow(
@@ -241,32 +232,32 @@ class _SettingsSheet extends StatelessWidget {
   Future<void> _shareNote(BuildContext context, AppStore store) async {
     final note = store.activeNote;
     if (note == null) return;
+    final t = store.strings;
     final linksById = {for (final link in store.links) link.id: link};
     final calc = computeNote(note, linksById);
-    final buffer = StringBuffer();
-    for (var i = 0; i < note.lines.length; i++) {
-      final line = note.lines[i];
-      if (line.kind == LineKind.link) {
-        final link = store.linkById(line.linkId);
-        if (link == null) continue;
-        final price = link.price != null ? '  ${formatCurrency(link.price!, link.currency, store.showCents)}' : '';
-        buffer.writeln('${link.title}$price');
-      } else {
-        if (line.text.trim().isEmpty) continue;
-        final display = lineDisplay(calc, i, store.showCents);
-        buffer.writeln('${line.text}${display.value != null ? '  ${display.value}' : ''}');
+    final lines = buildNoteShareLines(
+      note: note,
+      calc: calc,
+      linksById: linksById,
+      showCents: store.showCents,
+    );
+    final title = noteShareTitle(note, t.t('note.untitled'));
+    try {
+      await shareCardImage(
+        context,
+        appName: t.t('app.name'),
+        title: title,
+        lines: lines,
+        single: false,
+        subject: title,
+      );
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(t.t('share.error')), duration: const Duration(seconds: 2)),
+        );
       }
     }
-    final summary = StringBuffer();
-    summary.write('${store.strings.t('summary.spent')}: ${formatCurrency(calc.spent ?? 0, calc.currency, store.showCents)}');
-    if (calc.income != null) {
-      summary.write(' · ${store.strings.t('summary.income')}: ${formatCurrency(calc.income!, calc.currency, store.showCents)}');
-    }
-    if (calc.balance != null) {
-      summary.write(' · ${store.strings.t('summary.balance')}: ${formatCurrency(calc.balance!, calc.currency, store.showCents)}');
-    }
-    final text = '${note.name}\n\n${buffer.toString()}\n$summary\n\nNoteLink';
-    await SharePlus.instance.share(ShareParams(text: text, subject: note.name));
   }
 
   Widget _divider(AppColors colors) => Container(height: 1, color: colors.divider, margin: const EdgeInsets.only(left: 14));
@@ -518,108 +509,92 @@ class _ThemeSwatch extends StatelessWidget {
   final String id;
   final String label;
   final bool selected;
-  final Color background;
-  final Color card;
-  final Color accent;
+  final AppColors preview;
   const _ThemeSwatch({
     required this.id,
     required this.label,
     required this.selected,
-    required this.background,
-    required this.card,
-    required this.accent,
+    required this.preview,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = AppTheme.of(context).colors;
-    return Tooltip(
-      message: label,
-      child: Semantics(
-        button: true,
-        selected: selected,
-        label: label,
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Tooltip(
+        message: label,
         child: InkResponse(
           onTap: () {
             HapticFeedback.selectionClick();
             context.read<AppStore>().setColorTheme(id);
           },
-          radius: 28,
+          radius: 26,
           child: SizedBox(
             width: 64,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(
-                  width: 40,
-                  height: 40,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    alignment: Alignment.center,
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: background,
-                          border: Border.all(
-                            color: selected ? colors.accent : colors.border,
-                            width: selected ? 2.5 : 1,
-                          ),
-                        ),
-                      ),
-                      Container(
-                        width: 21,
-                        height: 21,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: card,
-                          border: Border.all(color: colors.border, width: 1),
-                        ),
-                      ),
-                      Positioned(
-                        right: 2,
-                        bottom: 2,
-                        child: Container(
-                          width: 13,
-                          height: 13,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: accent,
-                            border: Border.all(color: colors.card, width: 1.5),
-                          ),
-                        ),
-                      ),
-                      if (selected)
-                        Positioned(
-                          top: -2,
-                          right: -2,
-                          child: Container(
-                            width: 17,
-                            height: 17,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: colors.accent,
-                              border: Border.all(color: colors.card, width: 1.5),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: 46,
+                  height: 46,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: preview.bg,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: selected ? colors.accent : colors.border,
+                      width: selected ? 2.5 : 1,
+                    ),
+                    boxShadow: selected
+                        ? [
+                            BoxShadow(
+                              color: colors.accent.withValues(alpha: 0.24),
+                              blurRadius: 8,
+                              spreadRadius: 1,
                             ),
-                            child: Icon(Icons.check, size: 10, color: colors.white),
+                          ]
+                        : null,
+                  ),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: preview.card,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: preview.divider, width: 0.8),
+                    ),
+                    child: Center(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 9,
+                            height: 9,
+                            decoration: BoxDecoration(color: preview.accent, shape: BoxShape.circle),
                           ),
-                        ),
-                    ],
+                          const SizedBox(width: 3),
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(color: preview.income, shape: BoxShape.circle),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 5),
                 Text(
                   label,
-                  maxLines: 2,
-                  textAlign: TextAlign.center,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Manrope',
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                     fontSize: 10,
-                    height: 1.15,
                     color: selected ? colors.text : colors.textSecondary,
                   ),
                 ),

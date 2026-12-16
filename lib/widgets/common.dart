@@ -392,16 +392,35 @@ class MenuAction {
 }
 
 Future<T?> showAppSheet<T>(BuildContext context, Widget child) {
+  final colors = AppTheme.of(context).colors;
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: AppTheme.of(context).colors.card,
-    barrierColor: AppTheme.of(context).colors.scrim,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    barrierColor: colors.scrim,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
-    builder: (context) => child,
+    // The sheet paints its own surface so it follows a theme change while it
+    // is still open. `useSafeArea` only insets the top; the inner SafeArea
+    // keeps buttons above the Android navigation/gesture bar.
+    builder: (context) {
+      final sheetColors = AppTheme.of(context).colors;
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        decoration: BoxDecoration(
+          color: sheetColors.card,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: SafeArea(
+          top: false,
+          child: child,
+        ),
+      );
+    },
   );
 }
 

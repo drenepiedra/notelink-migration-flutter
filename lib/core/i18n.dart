@@ -34,6 +34,7 @@ class AppStrings {
 
 const Map<String, dynamic> _en = {
   'app': {'name': 'NoteLink'},
+  'share': {'error': 'Could not share the image. Please try again.'},
   'onboarding': {
     'skip': 'Skip',
     'cta': 'Next',
@@ -218,10 +219,6 @@ const Map<String, dynamic> _en = {
     'themeContrast': 'High contrast',
     'themeSepia': 'Sepia',
     'themeOcean': 'Ocean',
-    'themeForest': 'Forest',
-    'themeRose': 'Rose',
-    'themeSand': 'Sand',
-    'themeMidnight': 'Midnight',
     'about': 'About',
     'version': 'Version',
     'free': 'Free',
@@ -430,6 +427,7 @@ const Map<String, dynamic> _en = {
 
 const Map<String, dynamic> _es = {
   'app': {'name': 'NoteLink'},
+  'share': {'error': 'No se pudo compartir la imagen. Inténtalo de nuevo.'},
   'onboarding': {
     'skip': 'Saltar',
     'cta': 'Siguiente',
@@ -615,10 +613,6 @@ const Map<String, dynamic> _es = {
     'themeContrast': 'Alto contraste',
     'themeSepia': 'Sepia',
     'themeOcean': 'Océano',
-    'themeForest': 'Bosque',
-    'themeRose': 'Rosa',
-    'themeSand': 'Arena',
-    'themeMidnight': 'Medianoche',
     'about': 'Acerca de',
     'version': 'Versión',
     'free': 'Gratis',

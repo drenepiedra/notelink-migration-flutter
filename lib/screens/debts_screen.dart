@@ -242,7 +242,7 @@ Future<void> showDebtForm(BuildContext context) {
               left: 20,
               right: 20,
               top: 18,
-              bottom: 20 + (MediaQuery.viewInsetsOf(context).bottom > 0 ? MediaQuery.viewInsetsOf(context).bottom : MediaQuery.paddingOf(context).bottom),
+              bottom: 20 + MediaQuery.viewInsetsOf(context).bottom,
             ),
             child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -373,7 +373,7 @@ Future<void> showDebtAdjust(BuildContext context, Debt debt) {
               left: 20,
               right: 20,
               top: 18,
-              bottom: 20 + (MediaQuery.viewInsetsOf(context).bottom > 0 ? MediaQuery.viewInsetsOf(context).bottom : MediaQuery.paddingOf(context).bottom),
+              bottom: 20 + MediaQuery.viewInsetsOf(context).bottom,
             ),
             child: Column(
             mainAxisSize: MainAxisSize.min,

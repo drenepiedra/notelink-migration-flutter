@@ -1,18 +1,47 @@
-# NoteLink — Flutter (Free edition)
+# NoteLink — Flutter
 
 Migración a Flutter de la app **NoteLink** (React Native / Expo), ahora **100 % gratis**:
 se eliminó el paywall, los planes, la suscripción, la compra única y todo el código de
 compras (RevenueCat). No hay límites de líneas, enlaces, notas ni carpetas.
 
-## APK para probar
+La app mantiene el paquete original `com.dannstone.notelink`, así que esta build
+**actualiza la ficha existente de Google Play** en lugar de crear una app nueva.
+Android 7.0+.
 
-- `NoteLink-Free.apk` (raíz del proyecto) — build release universal.
-- `dist/NoteLink-Free-1.0.0.apk` — misma compilación con nombre de versión.
+## APK/AAB para probar y publicar
 
-Instálalo en el móvil. Está firmado con la clave de depuración de Android (válido para
-probar; para publicar en Play Store hay que firmarlo con una keystore de release).
-El paquete es `com.dannstone.notelinkfree`, así que puede convivir con la app original
-(`com.dannstone.notelink`) sin sobrescribirla. Android 7.0+.
+- `NoteLink-1.0.0.apk` (raíz) — release universal para instalar en el móvil.
+- `NoteLink-1.0.0.aab` (raíz) — bundle firmado para subir a Play Console.
+- `dist/NoteLink-1.0.0.apk` y `dist/NoteLink-1.0.0.aab` — mismas compilaciones.
+
+Versión: `versionName 1.0.0` / `versionCode 5` (el `4` del proyecto React Native
+queda atrás; Play exige un código mayor que el último subido). Firmado con la
+**upload key** del proyecto original, no con la clave de depuración.
+
+Los antiguos `NoteLink-Free*.apk` eran una build de pruebas con paquete
+`com.dannstone.notelinkfree` y firma debug; ya no son la versión de distribución.
+
+## Publicar en Play Store
+
+- Keystore: `android/app/notelink-upload.jks`, alias `notelink-upload` (la misma
+  upload key declarada en el proyecto React Native).
+- Credenciales: `android/key.properties` (está en `.gitignore`: no lo compartas).
+- SHA-256 del certificado:
+  `DE:AE:22:50:A0:44:8D:C8:E8:F7:F0:C8:FA:9D:59:00:11:DB:0B:EF:58:02:29:45:8E:06:3A:ED:42:9D:CC:42`
+- Compilar:
+
+  ```powershell
+  flutter build appbundle --release   # -> NoteLink-1.0.0.aab
+  flutter build apk --release         # -> NoteLink-1.0.0.apk
+  ```
+
+- Para una nueva subida sube `version` en `pubspec.yaml` (por ejemplo `1.0.1+6`)
+  y vuelve a compilar; Play rechaza un `versionCode` repetido.
+- Si Play Console rechaza el AAB por "clave de carga incorrecta", revisa en
+  **Integridad de la app → Certificado de clave de carga** la huella registrada.
+  La build del proyecto React Native se hizo con EAS; si esa clave gestionada por
+  EAS es la que quedó registrada, hay que exportarla/usarla o restablecer la upload
+  key en Play Console con esta keystore.
 
 ## Qué incluye
 
@@ -26,6 +55,8 @@ El paquete es `com.dannstone.notelinkfree`, así que puede convivir con la app o
   borrar, detalle de enlace y hoja “añadir a la nota” con impacto en Total/Balance.
 - Menú de línea al mantener pulsado: compartir, fijar, estadísticas, copiar línea/resultado,
   seleccionar y borrar. Selección múltiple.
+- Compartir como imagen: una nota entera (logo, título y líneas con sus valores) o una
+  sola línea se exportan como tarjeta PNG y se envían por el menú de compartir.
 - Historial con papelera (restaurar en su posición, borrar definitivo).
 - Carpetas y vista de tarjetas (dashboard).
 - Deudas (“quién debe a quién”) con checks, totales y edición de monto.
@@ -35,6 +66,7 @@ El paquete es `com.dannstone.notelinkfree`, así que puede convivir con la app o
   React Native original**.
 - Ajustes: estilo Clásico / Tarjetas / Moderno (antes “Pro”), temas de color
   desbloqueados, modo oscuro, centavos, idioma ES/EN, tamaño de texto.
+  El estilo Moderno es **solo notas**: oculta la pestaña de portapapeles/enlaces.
 - Onboarding de 5 pasos, buscador de notas/líneas, pantalla de comandos y enlaces legales.
 
 ## Estructura
@@ -77,5 +109,6 @@ actualizar `android/app/build.gradle.kts`.
   igual que en la app original, no se promete captura en segundo plano.
 - La copia de seguridad de la app original se puede importar sin conversión.
 - Los recordatorios se programan en local y no salen del teléfono.
-- La firma actual es de depuración. Para Play Store: crear keystore, configurar
-  `signingConfigs` y volver a compilar.
+- La build de release se firma con la upload key de Play (`android/key.properties`
+  + `android/app/notelink-upload.jks`). Si falta `key.properties`, Gradle cae en la
+  clave debug para no romper `flutter run --release`.

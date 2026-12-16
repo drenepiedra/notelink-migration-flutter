@@ -10,19 +10,6 @@ import 'i18n.dart';
 import 'models.dart';
 
 const int maxTrash = 50;
-const List<String> colorThemeIds = [
-  'auto',
-  'light',
-  'dark',
-  'dimmed',
-  'contrast',
-  'sepia',
-  'ocean',
-  'forest',
-  'rose',
-  'sand',
-  'midnight',
-];
 const double fontScaleMin = 0.5;
 const double fontScaleMax = 1.4;
 const double fontScaleStep = 0.1;
@@ -161,6 +148,8 @@ class AppStore extends ChangeNotifier {
     final ids = notes.map((n) => n.id).toSet();
     if (!ids.contains(activeNoteId)) activeNoteId = notes.first.id;
     if (selectedTab != 'clipboard' && !ids.contains(selectedTab)) selectedTab = activeNoteId;
+    // The Modern appearance is notes-only: no clipboard/links tab.
+    if (appearance == 'pro' && selectedTab == 'clipboard') selectedTab = activeNoteId;
     for (final note in notes) {
       if (note.lines.isEmpty) {
         note.lines.add(NoteLine(id: uid('line'), kind: LineKind.text));
@@ -252,7 +241,18 @@ class AppStore extends ChangeNotifier {
     final loadedAppearance = (data['appearance'] ?? 'classic').toString();
     appearance = ['classic', 'cards', 'pro'].contains(loadedAppearance) ? loadedAppearance : 'classic';
     final loadedTheme = (data['colorTheme'] ?? data['proTheme'] ?? 'auto').toString();
-    colorTheme = colorThemeIds.contains(loadedTheme) ? loadedTheme : 'auto';
+    colorTheme = ['auto', 'light', 'dark', 'dimmed', 'contrast', 'sepia', 'ocean'].contains(loadedTheme)
+        ? loadedTheme
+        : 'auto';
+    // Older saves could hold a dark palette while darkMode was false (or the
+    // other way around), which made the app look broken after a restart.
+    if (appearance == 'pro') {
+      if (colorTheme == 'dark' || colorTheme == 'dimmed' || colorTheme == 'contrast' || colorTheme == 'ocean') {
+        darkMode = true;
+      } else if (colorTheme != 'auto') {
+        darkMode = false;
+      }
+    }
     hasSeenOnboarding = data['hasSeenOnboarding'] == true;
     Intl.defaultLocale = language;
   }
@@ -272,8 +272,9 @@ class AppStore extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   void selectTab(String tab) {
-    selectedTab = tab;
-    if (tab != 'clipboard') activeNoteId = tab;
+    final target = tab == 'clipboard' && isModern ? activeNoteId : tab;
+    selectedTab = target;
+    if (target != 'clipboard') activeNoteId = target;
     _changed();
   }
 
@@ -659,6 +660,10 @@ class AppStore extends ChangeNotifier {
 
   void setDarkMode(bool value) {
     darkMode = value;
+    // A fixed Pro palette carries its own brightness. Toggling the switch
+    // falls back to "auto" so the change is always visible instead of the
+    // palette silently overriding it (the old mode-conflict bug).
+    if (colorTheme != 'auto') colorTheme = 'auto';
     _changed();
   }
 
@@ -681,12 +686,21 @@ class AppStore extends ChangeNotifier {
   void setAppearance(String value) {
     if (!['classic', 'cards', 'pro'].contains(value)) return;
     appearance = value;
+    // Modern is notes-only, so leaving the links tab selects the active note.
+    if (value == 'pro' && selectedTab == 'clipboard') selectedTab = activeNoteId;
     _changed();
   }
 
   void setColorTheme(String value) {
-    if (!colorThemeIds.contains(value)) return;
+    if (!['auto', 'light', 'dark', 'dimmed', 'contrast', 'sepia', 'ocean'].contains(value)) return;
     colorTheme = value;
+    // Keep darkMode in sync with the chosen palette so the switch, the status
+    // bar and the system navigation bar all agree with what is on screen.
+    if (value == 'dark' || value == 'dimmed' || value == 'contrast' || value == 'ocean') {
+      darkMode = true;
+    } else if (value != 'auto') {
+      darkMode = false;
+    }
     _changed();
   }
 

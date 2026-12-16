@@ -47,7 +47,7 @@ class HistoryScreen extends StatelessWidget {
         ),
       ),
       body: ListView(
-        padding: EdgeInsets.only(bottom: 20 + MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.zero,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
@@ -192,6 +192,7 @@ class HistoryScreen extends StatelessWidget {
                     onPressed: () async {
                       final confirmed = await showDialog<bool>(
                         context: context,
+                        useSafeArea: true,
                         builder: (context) => AlertDialog(
                           title: Text(t.t('history.confirmTitle')),
                           content: Text('“${item.note.name}”\n${t.t('history.confirmBody')}'),

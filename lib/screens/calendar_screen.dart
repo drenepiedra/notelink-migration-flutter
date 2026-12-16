@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
 import '../core/evaluator.dart';
@@ -172,6 +173,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                             padding: const EdgeInsets.only(right: 2),
                                             child: SubscriptionIcon(
                                               presetId: entry.serviceId,
+                                              label: entry.label,
                                               size: 12,
                                             ),
                                           )),
@@ -489,86 +491,58 @@ class _EntryRow extends StatelessWidget {
   }
 }
 
+/// App-icon style tile with the service's real brand glyph. Logos are bundled
+/// vector files so they render offline at any size.
 class SubscriptionIcon extends StatelessWidget {
   final String? presetId;
-  final String? label;
   final double size;
-  const SubscriptionIcon({super.key, this.presetId, this.label, this.size = 30});
+  final String? label;
+  const SubscriptionIcon({super.key, this.presetId, this.size = 30, this.label});
 
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     final colors = theme.colors;
     final preset = subscriptionPreset(presetId);
-    if (preset != null && preset.id != 'other') {
+    if (preset == null || preset.id == 'other') {
+      final custom = (label ?? '').trim();
+      final mark = custom.isNotEmpty ? custom.substring(0, 1).toUpperCase() : (preset?.mark ?? '+');
+      final background = preset != null ? colorFromHex(preset.color) : colors.textSecondary;
+      final foreground = preset?.foreground != null ? colorFromHex(preset!.foreground!) : Colors.white;
       return Container(
         width: size,
         height: size,
-        padding: EdgeInsets.all(size * 0.11),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(size * 0.28),
-          border: Border.all(color: colors.border, width: 0.7),
-        ),
-        child: Image.asset(
-          'assets/images/subscriptions/${preset.id}.png',
-          width: size,
-          height: size,
-          fit: BoxFit.contain,
-          errorBuilder: (context, error, stackTrace) => _FallbackIcon(
-            preset: preset,
-            label: label,
-            size: size * 0.78,
-            colors: colors,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(size * 0.3)),
+        child: Text(
+          mark,
+          maxLines: 1,
+          style: TextStyle(
+            fontFamily: 'Manrope',
+            fontWeight: FontWeight.w800,
+            fontSize: size * 0.44,
+            color: foreground,
           ),
         ),
       );
     }
-    return _FallbackIcon(preset: preset, label: label, size: size, colors: colors);
-  }
-}
-
-class _FallbackIcon extends StatelessWidget {
-  final SubscriptionPreset? preset;
-  final String? label;
-  final double size;
-  final AppColors colors;
-  const _FallbackIcon({
-    required this.preset,
-    required this.label,
-    required this.size,
-    required this.colors,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final background = preset != null ? colorFromHex(preset!.color, fallback: colors.textSecondary) : colors.textSecondary;
-    final foreground = preset?.foreground != null ? colorFromHex(preset!.foreground!) : Colors.white;
-    final custom = preset?.id == 'other' && (label?.trim().isNotEmpty ?? false)
-        ? label!.trim().substring(0, 1).toUpperCase()
-        : '';
-    final mark = custom.isNotEmpty ? custom : (preset?.mark ?? '+');
-    final visibleMark = size < 22 && mark.length > 1 ? mark.substring(0, 1) : mark;
-    final fontSize = visibleMark.length > 2
-        ? size * 0.30
-        : visibleMark.length > 1
-            ? size * 0.36
-            : size * 0.48;
     return Container(
       width: size,
       height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(size * 0.3)),
-      child: Text(
-        visibleMark,
-        maxLines: 1,
-        style: TextStyle(
-          fontFamily: 'Manrope',
-          fontWeight: FontWeight.w800,
-          fontSize: fontSize,
-          letterSpacing: visibleMark.length > 1 ? -0.6 : 0,
-          color: foreground,
+      padding: EdgeInsets.all(size * 0.11),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(size * 0.28),
+        border: Border.all(
+          color: theme.dark ? Colors.black.withValues(alpha: 0.18) : colors.border.withValues(alpha: 0.7),
+          width: 0.8,
         ),
+      ),
+      child: SvgPicture.asset(
+        'assets/logos/${preset.id}.svg',
+        fit: BoxFit.contain,
+        theme: const SvgTheme(currentColor: Color(0xFF1F2328)),
+        placeholderBuilder: (_) => const SizedBox.shrink(),
       ),
     );
   }
@@ -604,7 +578,7 @@ Future<void> showCalendarEntryForm(
               left: 20,
               right: 20,
               top: 18,
-              bottom: 20 + (MediaQuery.viewInsetsOf(context).bottom > 0 ? MediaQuery.viewInsetsOf(context).bottom : MediaQuery.paddingOf(context).bottom),
+              bottom: 20 + MediaQuery.viewInsetsOf(context).bottom,
             ),
             child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -801,7 +775,7 @@ Future<void> showSubscriptionForm(
               left: 20,
               right: 20,
               top: 18,
-              bottom: 20 + (MediaQuery.viewInsetsOf(context).bottom > 0 ? MediaQuery.viewInsetsOf(context).bottom : MediaQuery.paddingOf(context).bottom),
+              bottom: 20 + MediaQuery.viewInsetsOf(context).bottom,
             ),
             child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -854,7 +828,7 @@ Future<void> showSubscriptionForm(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            SubscriptionIcon(presetId: p.id, label: p.id == 'other' ? label.text : null, size: 32),
+                            SubscriptionIcon(presetId: p.id, size: 32),
                             const SizedBox(height: 4),
                             Text(
                               name,
@@ -890,7 +864,6 @@ Future<void> showSubscriptionForm(
               const SizedBox(height: 10),
               TextField(
                 controller: label,
-                onChanged: (_) => setState(() {}),
                 decoration: _fieldDecoration(colors, t.t('calendar.subscriptionLabelPlaceholder')),
                 style: TextStyle(fontFamily: 'Manrope', fontSize: 16, color: colors.text),
               ),

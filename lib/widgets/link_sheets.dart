@@ -240,7 +240,7 @@ Future<void> showLinkEditSheet(BuildContext context, SavedLink link) {
               left: 16,
               right: 16,
               top: 10,
-              bottom: 16 + (MediaQuery.viewInsetsOf(context).bottom > 0 ? MediaQuery.viewInsetsOf(context).bottom : MediaQuery.paddingOf(context).bottom),
+              bottom: 16 + MediaQuery.viewInsetsOf(context).bottom,
             ),
             child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -575,7 +575,7 @@ Future<Object?> showFolderSheet(BuildContext context, {required bool pick, Strin
               left: 20,
               right: 20,
               top: 10,
-              bottom: 20 + (MediaQuery.viewInsetsOf(context).bottom > 0 ? MediaQuery.viewInsetsOf(context).bottom : MediaQuery.paddingOf(context).bottom),
+              bottom: 20 + MediaQuery.viewInsetsOf(context).bottom,
             ),
             child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -770,6 +770,7 @@ class _BackupSheetContentState extends State<_BackupSheetContent> {
       if (!mounted) return;
       final confirmed = await showDialog<bool>(
         context: context,
+        useSafeArea: true,
         builder: (context) => AlertDialog(
           title: Text(t.t('backup.replaceTitle')),
           content: Text(t.t('backup.replaceBody')),

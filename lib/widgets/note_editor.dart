@@ -3,19 +3,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../core/evaluator.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/note_calc.dart';
+import '../core/share_content.dart';
 import '../core/store.dart';
 import '../core/time_utils.dart';
 import '../screens/commands_screen.dart';
+import '../services/share_image.dart';
 import '../theme/app_theme.dart';
 import 'common.dart';
-
-const double lineGutterWidth = 44;
+import 'line_menu.dart';
 
 class NoteEditor extends StatefulWidget {
   final String noteId;
@@ -49,10 +49,13 @@ class NoteEditorState extends State<NoteEditor> {
   final Map<String, GlobalKey> _rowKeys = {};
   final ScrollController _scroll = ScrollController();
   String? _focusedLineId;
-  String? _lastFocusedLineId;
+  Timer? _longPressTimer;
+  Offset? _longPressOrigin;
+  String? _longPressLineId;
 
   @override
   void dispose() {
+    _longPressTimer?.cancel();
     for (final c in _controllers.values) {
       c.dispose();
     }
@@ -63,17 +66,53 @@ class NoteEditorState extends State<NoteEditor> {
     super.dispose();
   }
 
+  /// Raw pointer tracking (not a gesture recognizer) so a plain tap still
+  /// reaches the [TextField] and places the caret exactly where the user
+  /// touched, while a held finger opens the line menu.
+  void _beginLinePress(String lineId, Offset position) {
+    if (widget.selectionMode) return;
+    _longPressTimer?.cancel();
+    _longPressOrigin = position;
+    _longPressLineId = lineId;
+    _longPressTimer = Timer(const Duration(milliseconds: 450), () {
+      _longPressTimer = null;
+      _longPressOrigin = null;
+      final id = _longPressLineId;
+      _longPressLineId = null;
+      if (!mounted || id == null) return;
+      final store = context.read<AppStore>();
+      final note = store.noteById(widget.noteId);
+      if (note == null) return;
+      final index = note.lines.indexWhere((line) => line.id == id);
+      if (index < 0) return;
+      final line = note.lines[index];
+      if (line.isText && line.text.trim().isEmpty) return;
+      final linksById = {for (final link in store.links) link.id: link};
+      _showLineMenu(line, index, computeNote(note, linksById), note);
+    });
+  }
+
+  void _moveLinePress(Offset position) {
+    final origin = _longPressOrigin;
+    if (origin == null) return;
+    if ((position - origin).distance > 12) _cancelLinePress();
+  }
+
+  void _cancelLinePress() {
+    _longPressTimer?.cancel();
+    _longPressTimer = null;
+    _longPressOrigin = null;
+    _longPressLineId = null;
+  }
+
   TextEditingController _controllerFor(NoteLine line) {
     final controller = _controllers.putIfAbsent(line.id, () => TextEditingController(text: line.text));
     if (controller.text != line.text) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || controller.text == line.text) return;
-        final offset = controller.selection.isValid
-            ? controller.selection.baseOffset.clamp(0, line.text.length)
-            : line.text.length;
         controller.value = TextEditingValue(
           text: line.text,
-          selection: TextSelection.collapsed(offset: offset),
+          selection: TextSelection.collapsed(offset: line.text.length),
         );
       });
     }
@@ -86,10 +125,7 @@ class NoteEditorState extends State<NoteEditor> {
       node.addListener(() {
         if (!mounted) return;
         if (node.hasFocus) {
-          setState(() {
-            _focusedLineId = line.id;
-            _lastFocusedLineId = line.id;
-          });
+          setState(() => _focusedLineId = line.id);
         } else if (_focusedLineId == line.id) {
           setState(() => _focusedLineId = null);
         }
@@ -135,19 +171,10 @@ class NoteEditorState extends State<NoteEditor> {
   }
 
   void _insertAtCursor(String key) {
-    final lineId = _focusedLineId ?? _lastFocusedLineId;
+    final lineId = _focusedLineId;
     if (lineId == null) return;
     final controller = _controllers[lineId];
     if (controller == null) return;
-    final note = context.read<AppStore>().noteById(widget.noteId);
-    NoteLine? line;
-    for (final candidate in note?.lines ?? const <NoteLine>[]) {
-      if (candidate.id == lineId) {
-        line = candidate;
-        break;
-      }
-    }
-    if (line == null || !line.isText || line.pinned) return;
     final selection = controller.selection;
     final text = controller.text;
     final start = selection.isValid ? selection.start.clamp(0, text.length) : text.length;
@@ -196,137 +223,98 @@ class NoteEditorState extends State<NoteEditor> {
     if (id != null) _focusLineLater(id);
   }
 
+  Rect? _lineRect(String lineId) {
+    final object = _rowKeys[lineId]?.currentContext?.findRenderObject();
+    if (object is! RenderBox || !object.hasSize) return null;
+    return object.localToGlobal(Offset.zero) & object.size;
+  }
+
+  Color _resultColor({
+    required AppColors colors,
+    required bool dark,
+    required bool total,
+    required bool totalRef,
+    required bool income,
+    required String aggregateKind,
+    required bool negative,
+    required String displayKind,
+  }) {
+    if (negative) return colors.danger;
+    if (total || totalRef) return colors.text;
+    if (aggregateKind == 'balance') return dark ? colors.white : colors.totalDot;
+    if (income || aggregateKind == 'income') return colors.income;
+    if (displayKind != 'money') return colors.textSecondary;
+    return colors.accent;
+  }
+
   void _showLineMenu(NoteLine line, int index, NoteCalc calc, Note note) {
     if (line.isText && line.text.trim().isEmpty) return;
+    HapticFeedback.mediumImpact();
+    final anchor = _lineRect(line.id);
     FocusScope.of(context).unfocus();
     final store = context.read<AppStore>();
     final t = store.strings;
+    final theme = AppTheme.of(context);
+    final colors = theme.colors;
     if (line.kind == LineKind.link) {
       final link = store.linkById(line.linkId);
       if (link == null) return;
       final value = link.price;
-      showAppSheet(
+      showLineActionMenu(
         context,
-        MenuSheet(
-          title: link.title,
-          subtitle: link.domain,
-          closeLabel: t.t('sheet.close'),
-          header: _LinePreview(
-            number: index + 1,
-            text: link.title,
-            value: value != null ? formatCurrency(value, link.currency, store.showCents) : null,
-          ),
-          actions: [
-            MenuAction(
-              label: t.t('menu.share'),
-              icon: Icons.ios_share,
-              onTap: () => _shareLine(link.title, value, link.currency),
-            ),
-            MenuAction(
-              label: t.t('menu.copyLine'),
-              icon: Icons.copy,
-              onTap: () {
-                Clipboard.setData(ClipboardData(text: link.title));
-                _toast(t.t('menu.copyLine'));
-              },
-            ),
-            if (value != null)
-              MenuAction(
-                label: t.t('menu.copyResult'),
-                icon: Icons.tag,
-                onTap: () {
-                  Clipboard.setData(ClipboardData(text: formatCurrency(value, link.currency, store.showCents)));
-                  _toast(t.t('menu.copyResult'));
-                },
-              ),
-            if (widget.allowSelection)
-              MenuAction(
-                label: t.t('menu.select'),
-                icon: Icons.check,
-                onTap: () {
-                  FocusScope.of(context).unfocus();
-                  widget.onStartSelection(line.id);
-                },
-              ),
-            MenuAction(
-              label: t.t('menu.delete'),
-              icon: Icons.delete_outline,
-              danger: true,
-              onTap: () => _deleteLine(line, index),
-            ),
-          ],
-        ),
-      );
-      return;
-    }
-
-    final display = lineDisplay(calc, index, store.showCents);
-    final value = calc.values[index];
-    final pinned = line.pinned;
-    showAppSheet(
-      context,
-      MenuSheet(
-        title: line.text.trim().isEmpty ? t.t('note.untitled') : line.text,
-        subtitle: t.t('a11y.editLine'),
-        closeLabel: t.t('sheet.close'),
-        header: _LinePreview(
+        anchor: anchor,
+        dismissLabel: t.t('sheet.close'),
+        preview: LineMenuPreview(
           number: index + 1,
-          text: line.text,
-          value: display.value,
-          total: calc.isTotal[index],
-          income: calc.isIncome[index],
-          negative: calc.isTotal[index] && value != null && value < 0,
+          text: link.title,
+          subtitle: link.domain,
+          value: value != null ? formatCurrency(value, link.currency, store.showCents) : null,
+          leading: LinkThumb(
+            title: link.title,
+            imageUrl: link.imageUrl,
+            tint: link.tint,
+            size: 34,
+            radius: 8,
+          ),
         ),
         actions: [
           MenuAction(
             label: t.t('menu.share'),
             icon: Icons.ios_share,
-            onTap: () => _shareLine(
-              line.text,
-              value,
-              calc.currencies[index],
-              total: calc.isTotal[index],
+            onTap: () => _shareLineCard(
+              ShareLineData(
+                number: index + 1,
+                text: link.title,
+                value: value != null ? formatCurrency(value, link.currency, store.showCents) : null,
+              ),
             ),
           ),
-          if (index > 0)
-            MenuAction(
-              label: pinned ? t.t('menu.unpin') : t.t('menu.pin'),
-              icon: Icons.push_pin_outlined,
-              onTap: () => store.toggleLinePin(widget.noteId, line.id),
-            ),
-          if (value != null && !calc.isTotal[index])
-            MenuAction(
-              label: t.t('menu.stats'),
-              icon: Icons.bar_chart,
-              onTap: () => _showStats(line, index, calc, note, value),
-            ),
           MenuAction(
             label: t.t('menu.copyLine'),
             icon: Icons.copy,
             onTap: () {
-              Clipboard.setData(ClipboardData(text: line.text));
+              Clipboard.setData(ClipboardData(text: link.title));
               _toast(t.t('menu.copyLine'));
             },
           ),
-          if (display.value != null)
+          if (value != null)
             MenuAction(
               label: t.t('menu.copyResult'),
               icon: Icons.tag,
               onTap: () {
-                Clipboard.setData(ClipboardData(text: display.value!));
+                Clipboard.setData(ClipboardData(text: formatCurrency(value, link.currency, store.showCents)));
                 _toast(t.t('menu.copyResult'));
               },
             ),
-          if (!pinned && index > 0)
-            if (widget.allowSelection)
-              MenuAction(
-                label: t.t('menu.select'),
-                icon: Icons.check,
-                onTap: () {
-                  FocusScope.of(context).unfocus();
-                  widget.onStartSelection(line.id);
-                },
-              ),
+          if (widget.allowSelection)
+            MenuAction(
+              label: t.t('menu.select'),
+              icon: Icons.check,
+              onTap: () {
+                FocusScope.of(context).unfocus();
+                widget.onStartSelection(line.id);
+              },
+            ),
           MenuAction(
             label: t.t('menu.delete'),
             icon: Icons.delete_outline,
@@ -334,15 +322,123 @@ class NoteEditorState extends State<NoteEditor> {
             onTap: () => _deleteLine(line, index),
           ),
         ],
+      );
+      return;
+    }
+
+    final display = lineDisplay(calc, index, store.showCents);
+    final value = calc.values[index];
+    final pinned = line.pinned;
+    final total = calc.isTotal[index];
+    final totalRef = !isTotalLine(line.text) && RegExp(r'\btotal\b', caseSensitive: false).hasMatch(line.text);
+    final income = calc.isIncome[index];
+    final aggregate = calc.aggregateKind[index] ?? '';
+    final resultColor = _resultColor(
+      colors: colors,
+      dark: theme.dark,
+      total: total,
+      totalRef: totalRef,
+      income: income,
+      aggregateKind: aggregate,
+      negative: total && value != null && value < 0,
+      displayKind: display.kind,
+    );
+    showLineActionMenu(
+      context,
+      anchor: anchor,
+      dismissLabel: t.t('sheet.close'),
+      preview: LineMenuPreview(
+        number: index + 1,
+        text: line.text.trim().isEmpty ? t.t('note.untitled') : line.text,
+        value: display.value,
+        valueColor: resultColor,
+        bold: total || totalRef,
+        total: total,
+        pinned: pinned,
+        mutedText: isCommentLine(line.text),
       ),
+      actions: [
+        MenuAction(
+          label: t.t('menu.share'),
+          icon: Icons.ios_share,
+          onTap: () => _shareLineCard(
+            ShareLineData.fromCalc(
+              number: index + 1,
+              text: line.text,
+              value: display.value,
+              total: total,
+              totalRef: totalRef,
+              income: income,
+              aggregate: aggregate,
+              negative: total && value != null && value < 0,
+              comment: isCommentLine(line.text),
+              section: index > 0 && isSectionHeader(line.text),
+            ),
+          ),
+        ),
+        if (index > 0)
+          MenuAction(
+            label: pinned ? t.t('menu.unpin') : t.t('menu.pin'),
+            icon: Icons.push_pin_outlined,
+            onTap: () => store.toggleLinePin(widget.noteId, line.id),
+          ),
+        if (value != null && !total)
+          MenuAction(
+            label: t.t('menu.stats'),
+            icon: Icons.bar_chart,
+            onTap: () => _showStats(line, index, calc, note, value),
+          ),
+        MenuAction(
+          label: t.t('menu.copyLine'),
+          icon: Icons.copy,
+          onTap: () {
+            Clipboard.setData(ClipboardData(text: line.text));
+            _toast(t.t('menu.copyLine'));
+          },
+        ),
+        if (display.value != null)
+          MenuAction(
+            label: t.t('menu.copyResult'),
+            icon: Icons.tag,
+            onTap: () {
+              Clipboard.setData(ClipboardData(text: display.value!));
+              _toast(t.t('menu.copyResult'));
+            },
+          ),
+        if (!pinned && index > 0)
+          if (widget.allowSelection)
+            MenuAction(
+              label: t.t('menu.select'),
+              icon: Icons.check,
+              onTap: () {
+                FocusScope.of(context).unfocus();
+                widget.onStartSelection(line.id);
+              },
+            ),
+        MenuAction(
+          label: t.t('menu.delete'),
+          icon: Icons.delete_outline,
+          danger: true,
+          onTap: () => _deleteLine(line, index),
+        ),
+      ],
     );
   }
 
-  void _shareLine(String text, double? value, String? currency, {bool total = false}) {
+  Future<void> _shareLineCard(ShareLineData data) async {
     final store = context.read<AppStore>();
-    final valueText = value != null ? formatCurrency(value, currency, store.showCents) : null;
-    final body = valueText == null ? text : '$text\n$valueText';
-    SharePlus.instance.share(ShareParams(text: '$body\n\nNoteLink'));
+    final t = store.strings;
+    try {
+      await shareCardImage(
+        context,
+        appName: t.t('app.name'),
+        lines: [data],
+        single: true,
+        subject: data.text,
+      );
+    } catch (_) {
+      if (mounted) _toast(t.t('share.error'));
+    }
   }
 
   void _showStats(NoteLine line, int index, NoteCalc calc, Note note, double value) {
@@ -625,17 +721,19 @@ class NoteEditorState extends State<NoteEditor> {
         }
 
         final negativeTotal = total && value != null && value < 0;
-        final resultColor = negativeTotal
-            ? colors.danger
-            : total || totalRef
-                ? colors.text
-                : calc.aggregateKind[itemIndex] == 'balance'
-                    ? (theme.dark ? colors.white : colors.totalDot)
-                    : income || calc.aggregateKind[itemIndex] == 'income'
-                        ? colors.income
-                        : display.kind != 'money'
-                            ? colors.textSecondary
-                            : colors.accent;
+        final aggregate = calc.aggregateKind[itemIndex] ?? '';
+        final resultColor = _resultColor(
+          colors: colors,
+          dark: theme.dark,
+          total: total,
+          totalRef: totalRef,
+          income: income,
+          aggregateKind: aggregate,
+          negative: negativeTotal,
+          displayKind: display.kind,
+        );
+        final comment = isCommentLine(line.text);
+        final locked = line.pinned;
 
         return KeyedSubtree(
           key: _rowKey(line.id),
@@ -647,7 +745,7 @@ class NoteEditorState extends State<NoteEditor> {
                       ? colors.accentSoft
                       : focused
                           ? colors.activeRow
-                          : isCommentLine(line.text)
+                          : comment
                               ? colors.surface
                               : Colors.transparent,
               border: modern
@@ -660,12 +758,12 @@ class NoteEditorState extends State<NoteEditor> {
                   children: [
                     if (!modern)
                       Positioned(
-                        left: lineGutterWidth,
+                        left: 39,
                         top: 0,
                         bottom: 0,
                         child: Container(width: 1, color: colors.divider),
                       ),
-                    if (isCommentLine(line.text))
+                    if (comment)
                       Positioned(
                         left: 0,
                         top: 0,
@@ -675,23 +773,28 @@ class NoteEditorState extends State<NoteEditor> {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                      _Gutter(
-                        number: itemIndex + 1,
-                        pinned: line.pinned,
-                        focused: focused,
-                        selected: selected,
-                        selectionMode: widget.selectionMode,
-                        modern: modern,
-                        onToggleSelect: line.pinned ? null : () => widget.onToggleSelect(line.id),
-                      ),
-                      Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.translucent,
-                          onTap: () {
-                            if (widget.selectionMode) {
-                              if (!line.pinned) widget.onToggleSelect(line.id);
-                            }
-                          },
+                        _Gutter(
+                          number: itemIndex + 1,
+                          pinned: line.pinned,
+                          focused: focused,
+                          selected: selected,
+                          selectionMode: widget.selectionMode,
+                          modern: modern,
+                          onToggleSelect: line.pinned ? null : () => widget.onToggleSelect(line.id),
+                          onTap: widget.selectionMode
+                              ? null
+                              : () {
+                                  if (line.pinned) {
+                                    _showLineMenu(line, itemIndex, calc, note);
+                                  } else {
+                                    HapticFeedback.selectionClick();
+                                    node.requestFocus();
+                                  }
+                                },
+                          onLongPress:
+                              widget.selectionMode ? null : () => _showLineMenu(line, itemIndex, calc, note),
+                        ),
+                        Expanded(
                           child: Padding(
                             padding: const EdgeInsets.only(left: 12, right: 16),
                             child: Row(
@@ -722,24 +825,33 @@ class NoteEditorState extends State<NoteEditor> {
                                     ),
                                   ),
                                 Expanded(
-                                  child: Stack(
+                                  child: Listener(
+                                    behavior: HitTestBehavior.translucent,
+                                    onPointerDown: (event) => _beginLinePress(line.id, event.position),
+                                    onPointerMove: (event) => _moveLinePress(event.position),
+                                    onPointerUp: (_) => _cancelLinePress(),
+                                    onPointerCancel: (_) => _cancelLinePress(),
+                                    child: Stack(
                                     alignment: Alignment.centerLeft,
                                     children: [
                                       TextField(
                                         key: ValueKey('field-${line.id}'),
                                         controller: controller,
                                         focusNode: node,
-                                        readOnly: line.pinned || widget.selectionMode,
-                                        enableInteractiveSelection: !widget.selectionMode,
-                                        maxLines: isCommentLine(line.text) ? null : 1,
+                                        readOnly: locked || widget.selectionMode,
+                                        canRequestFocus: !locked,
+                                        showCursor: !locked,
+                                        enableInteractiveSelection: !widget.selectionMode && !locked,
+                                        maxLines: comment ? null : 1,
                                         minLines: 1,
-                                        textInputAction: isCommentLine(line.text)
-                                            ? TextInputAction.newline
-                                            : TextInputAction.next,
-                                        onSubmitted: isCommentLine(line.text) ? null : (_) => _submit(line),
+                                        scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 220),
+                                        textInputAction:
+                                            comment ? TextInputAction.newline : TextInputAction.next,
+                                        onSubmitted: comment ? null : (_) => _submit(line),
                                         onChanged: (text) {
                                           store.setLineText(widget.noteId, line.id, text);
                                         },
+                                        onTapOutside: (_) => FocusScope.of(context).unfocus(),
                                         style: TextStyle(
                                           fontFamily: 'Manrope',
                                           fontWeight: itemIndex == 0
@@ -749,12 +861,12 @@ class NoteEditorState extends State<NoteEditor> {
                                                   : FontWeight.w500,
                                           fontSize: itemIndex == 0 ? (modern ? 27 : 20) : 16,
                                           height: itemIndex == 0 ? 1.22 : 1.3,
-                                          fontStyle: isCommentLine(line.text) ? FontStyle.italic : FontStyle.normal,
-                                          color: isCommentLine(line.text)
+                                          fontStyle: comment ? FontStyle.italic : FontStyle.normal,
+                                          color: comment
                                               ? colors.textSecondary
-                                              : calc.aggregateKind[itemIndex] == 'balance'
+                                              : aggregate == 'balance'
                                                   ? colors.totalDot
-                                                  : calc.aggregateKind[itemIndex] == 'income'
+                                                  : aggregate == 'income'
                                                       ? colors.income
                                                       : colors.text,
                                         ),
@@ -770,33 +882,34 @@ class NoteEditorState extends State<NoteEditor> {
                                           hintStyle: TextStyle(
                                             fontFamily: 'Manrope',
                                             fontWeight: FontWeight.w800,
-                                            fontSize: 20,
+                                            fontSize: modern ? 27 : 20,
+                                            height: 1.22,
                                             color: colors.textSecondary.withValues(alpha: 0.55),
                                           ),
                                         ),
                                       ),
-                                      if (widget.selectionMode && !line.pinned)
+                                      if (widget.selectionMode || locked)
                                         Positioned.fill(
                                           child: GestureDetector(
-                                            behavior: HitTestBehavior.translucent,
-                                            onTap: () => widget.onToggleSelect(line.id),
-                                          ),
-                                        )
-                                      else if (!focused)
-                                        Positioned.fill(
-                                          child: GestureDetector(
-                                            behavior: HitTestBehavior.translucent,
+                                            behavior: HitTestBehavior.opaque,
                                             onTap: () {
-                                              if (line.pinned) {
-                                                _showLineMenu(line, itemIndex, calc, note);
-                                              } else {
-                                                _focusLineLater(line.id);
+                                              if (widget.selectionMode) {
+                                                if (!locked) widget.onToggleSelect(line.id);
+                                                return;
                                               }
+                                              _showLineMenu(line, itemIndex, calc, note);
                                             },
-                                            onLongPress: () => _showLineMenu(line, itemIndex, calc, note),
+                                            onLongPress: () {
+                                              if (widget.selectionMode) {
+                                                if (!locked) widget.onToggleSelect(line.id);
+                                                return;
+                                              }
+                                              _showLineMenu(line, itemIndex, calc, note);
+                                            },
                                           ),
                                         ),
                                     ],
+                                  ),
                                   ),
                                 ),
                                 if (itemIndex == 0 && line.text.trim().isNotEmpty)
@@ -819,7 +932,7 @@ class NoteEditorState extends State<NoteEditor> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontFamily: total || totalRef ? 'JetBrainsMono' : 'JetBrainsMono',
+                                        fontFamily: 'JetBrainsMono',
                                         fontWeight: total || totalRef ? FontWeight.w700 : FontWeight.w500,
                                         fontSize: 15,
                                         color: resultColor,
@@ -842,11 +955,10 @@ class NoteEditorState extends State<NoteEditor> {
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
+                ),
                 if (whatIf && value != null)
                   _WhatIfCard(
                     before: calc.balance,
@@ -860,7 +972,7 @@ class NoteEditorState extends State<NoteEditor> {
                 if (modern)
                   Container(
                     height: 0.7,
-                    margin: const EdgeInsets.only(left: lineGutterWidth + 8, right: 16),
+                    margin: const EdgeInsets.only(left: 52, right: 16),
                     color: colors.divider,
                   ),
               ],
@@ -918,6 +1030,8 @@ class _Gutter extends StatelessWidget {
   final bool selectionMode;
   final bool modern;
   final VoidCallback? onToggleSelect;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   const _Gutter({
     required this.number,
     required this.pinned,
@@ -926,17 +1040,21 @@ class _Gutter extends StatelessWidget {
     required this.selectionMode,
     required this.modern,
     this.onToggleSelect,
+    this.onTap,
+    this.onLongPress,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = AppTheme.of(context).colors;
-    return Container(
-      width: lineGutterWidth,
-      alignment: Alignment.center,
+    final content = Container(
+      width: 40,
+      height: 44,
+      alignment: Alignment.centerRight,
+      padding: const EdgeInsets.only(right: 10),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.end,
         children: [
           if (pinned)
             Padding(
@@ -971,6 +1089,13 @@ class _Gutter extends StatelessWidget {
         ],
       ),
     );
+    if (selectionMode || (onTap == null && onLongPress == null)) return content;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: content,
+    );
   }
 }
 
@@ -986,48 +1111,36 @@ class _TrailingRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 40),
+        constraints: const BoxConstraints(minHeight: 44),
         decoration: modern
             ? null
             : BoxDecoration(border: Border(bottom: BorderSide(color: colors.divider, width: 1))),
-        child: Stack(
-          alignment: Alignment.center,
+        child: Row(
           children: [
-            if (!modern)
-              Positioned(
-                left: lineGutterWidth,
-                top: 0,
-                bottom: 0,
-                child: Container(width: 1, color: colors.divider),
-              ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                SizedBox(
-                  width: lineGutterWidth,
-                  child: Center(
-                    child: Text(
-                      '$number',
-                      style: TextStyle(
-                        fontFamily: 'JetBrainsMono',
-                        fontSize: 12,
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                  ),
+            Container(
+              width: 40,
+              alignment: Alignment.centerRight,
+              padding: const EdgeInsets.only(right: 10),
+              decoration: modern
+                  ? null
+                  : BoxDecoration(border: Border(right: BorderSide(color: colors.divider, width: 1))),
+              child: Text(
+                '$number',
+                style: TextStyle(
+                  fontFamily: 'JetBrainsMono',
+                  fontSize: 12,
+                  color: colors.textSecondary,
                 ),
-                if (modern)
-                  Expanded(
-                    child: Center(
-                      child: Container(
-                        height: 0.7,
-                        margin: const EdgeInsets.only(left: 12, right: 16),
-                        color: colors.divider,
-                      ),
-                    ),
-                  ),
-              ],
+              ),
             ),
+            if (modern)
+              Expanded(
+                child: Container(
+                  height: 0.7,
+                  margin: const EdgeInsets.only(left: 12, right: 16),
+                  color: colors.divider,
+                ),
+              ),
           ],
         ),
       ),
@@ -1063,57 +1176,43 @@ class LinkLineRow extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       child: Container(
+        alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected ? colors.accentSoft : Colors.transparent,
           border: modern ? null : Border(bottom: BorderSide(color: colors.divider, width: 1)),
         ),
         constraints: const BoxConstraints(minHeight: 64),
-        child: Stack(
-          alignment: Alignment.center,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            if (!modern)
-              Positioned(
-                left: lineGutterWidth,
-                top: 0,
-                bottom: 0,
-                child: Container(width: 1, color: colors.divider),
-              ),
-            if (modern)
-              Positioned(
-                left: lineGutterWidth + 8,
-                right: 16,
-                bottom: 0,
-                child: Container(height: 0.7, color: colors.divider),
-              ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                SizedBox(
-                  width: lineGutterWidth,
-                  child: Center(
-                    child: selectionMode
-                        ? Container(
-                            width: 17,
-                            height: 17,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: selected ? colors.accent : Colors.transparent,
-                              border: Border.all(color: selected ? colors.accent : colors.border, width: 1.5),
-                            ),
-                            child: selected ? Icon(Icons.check, size: 11, color: colors.white) : null,
-                          )
-                        : Text(
-                            '$number',
-                            style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 12, color: colors.textSecondary),
-                          ),
-                  ),
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 12, right: 16),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
+            Container(
+              width: 40,
+              alignment: Alignment.centerRight,
+              padding: const EdgeInsets.only(right: 10),
+              decoration: modern
+                  ? null
+                  : BoxDecoration(border: Border(right: BorderSide(color: colors.divider, width: 1))),
+              child: selectionMode
+                  ? Container(
+                      width: 17,
+                      height: 17,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: selected ? colors.accent : Colors.transparent,
+                        border: Border.all(color: selected ? colors.accent : colors.border, width: 1.5),
+                      ),
+                      child: selected ? Icon(Icons.check, size: 11, color: colors.white) : null,
+                    )
+                  : Text(
+                      '$number',
+                      style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 12, color: colors.textSecondary),
+                    ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 12, right: 16),
+                child: Row(
+                  children: [
                     LinkThumb(title: link.title, imageUrl: link.imageUrl, tint: link.tint, size: 40, radius: 8),
                     const SizedBox(width: 10),
                     Expanded(
@@ -1160,87 +1259,10 @@ class LinkLineRow extends StatelessWidget {
                       ),
                   ],
                 ),
-                ),
               ),
-              ],
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _LinePreview extends StatelessWidget {
-  final int number;
-  final String text;
-  final String? value;
-  final bool total;
-  final bool income;
-  final bool negative;
-  const _LinePreview({
-    required this.number,
-    required this.text,
-    this.value,
-    this.total = false,
-    this.income = false,
-    this.negative = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppTheme.of(context).colors;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: lineGutterWidth,
-            alignment: Alignment.center,
-            child: Text(
-              '$number',
-              style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 11, color: colors.textSecondary),
-            ),
-          ),
-          const SizedBox(width: 12),
-          if (total)
-            Container(
-              width: 8,
-              height: 8,
-              margin: const EdgeInsets.only(right: 8),
-              decoration: BoxDecoration(color: colors.totalDot, shape: BoxShape.circle),
-            ),
-          Expanded(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: 'Manrope',
-                fontWeight: total ? FontWeight.w700 : FontWeight.w500,
-                fontSize: 15,
-                color: colors.text,
-              ),
-            ),
-          ),
-          if (value != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 16, left: 8),
-              child: Text(
-                value!,
-                style: TextStyle(
-                  fontFamily: 'JetBrainsMono',
-                  fontWeight: total ? FontWeight.w700 : FontWeight.w500,
-                  fontSize: 14,
-                  color: negative ? colors.danger : income ? colors.income : total ? colors.text : colors.accent,
-                ),
-              ),
-            ),
-        ],
       ),
     );
   }
@@ -1472,7 +1494,8 @@ class QuickKeys extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppTheme.of(context).colors;
     final t = AppStrings.of(context.read<AppStore>().language);
-    return Container(
+    return TextFieldTapRegion(
+      child: Container(
       height: modern ? 58 : 48,
       padding: modern ? const EdgeInsets.symmetric(horizontal: 8, vertical: 6) : EdgeInsets.zero,
       color: modern ? colors.proBg : colors.keyBar,
@@ -1481,6 +1504,7 @@ class QuickKeys extends StatelessWidget {
           for (final key in keys)
             Expanded(
               child: InkWell(
+                canRequestFocus: false,
                 onTap: () {
                   HapticFeedback.selectionClick();
                   onInsert(key);
@@ -1508,6 +1532,7 @@ class QuickKeys extends StatelessWidget {
             SizedBox(
               width: 38,
               child: InkWell(
+                canRequestFocus: false,
                 onTap: onHelp,
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
@@ -1524,6 +1549,7 @@ class QuickKeys extends StatelessWidget {
               ),
             ),
         ],
+      ),
       ),
     );
   }

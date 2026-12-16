@@ -2,7 +2,7 @@ name: notelink
 description: "NoteLink — a notepad that calculates and keeps your links. Free edition."
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.0.0+5
 
 environment:
   sdk: ^3.13.5
@@ -23,6 +23,7 @@ dependencies:
   intl: ^0.20.3
   provider: ^6.1.5+1
   flutter_timezone: ^5.1.1
+  flutter_svg: ^2.5.1
 
 dev_dependencies:
   flutter_test:
@@ -47,7 +48,7 @@ flutter:
 
   assets:
     - assets/images/app_icon.png
-    - assets/images/subscriptions/
+    - assets/logos/
 
   fonts:
     - family: Manrope

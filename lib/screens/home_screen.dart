@@ -65,8 +65,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// The Modern appearance is notes-only, so the links/clipboard tab only
+  /// exists in Classic and Cards.
+  List<String> _tabsFor(AppStore store) => store.isModern
+      ? store.notes.map((n) => n.id).toList()
+      : ['clipboard', ...store.notes.map((n) => n.id)];
+
   int _indexFor(AppStore store) {
-    final tabs = ['clipboard', ...store.notes.map((n) => n.id)];
+    final tabs = _tabsFor(store);
     final index = tabs.indexOf(store.selectedTab);
     return index < 0 ? 0 : index;
   }
@@ -98,7 +104,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _onPageChanged(int index) {
-    final tabs = ['clipboard', ..._store.notes.map((n) => n.id)];
+    final tabs = _tabsFor(_store);
     if (index < 0 || index >= tabs.length) return;
     final tab = tabs[index];
     if (_store.selectedTab == tab) return;
@@ -110,7 +116,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _checkClipboard() async {
     if (_clipBusy) return;
     final store = _store;
-    if (!store.saveLinksEnabled) return;
+    // Links belong to Classic/Cards only.
+    if (store.isModern || !store.saveLinksEnabled) return;
     String? text;
     try {
       final data = await Clipboard.getData(Clipboard.kTextPlain);
@@ -216,7 +223,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final theme = AppTheme.of(context);
     final colors = theme.colors;
     final t = store.strings;
-    final tabs = ['clipboard', ...store.notes.map((n) => n.id)];
+    final tabs = _tabsFor(store);
 
     if (!store.isCards) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -316,6 +323,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     notes: store.notes,
                     selectedTab: store.selectedTab,
                     modern: theme.modern,
+                    showClipboard: !store.isModern,
                     onSelectClipboard: () => _selectTab('clipboard'),
                     onSelectNote: _selectTab,
                     onCloseNote: (id) {
@@ -336,8 +344,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       onPageChanged: _onPageChanged,
                       itemCount: tabs.length,
                       itemBuilder: (context, index) {
-                        if (index == 0) return const ClipboardView();
-                        final note = store.notes[index - 1];
+                        if (!store.isModern && index == 0) return const ClipboardView();
+                        final noteIndex = store.isModern ? index : index - 1;
+                        if (noteIndex < 0 || noteIndex >= store.notes.length) {
+                          return const SizedBox.shrink();
+                        }
+                        final note = store.notes[noteIndex];
                         return NoteEditor(
                           key: ValueKey('note-${note.id}'),
                           noteId: note.id,
@@ -406,6 +418,7 @@ class _NoteTabs extends StatefulWidget {
   final List<Note> notes;
   final String selectedTab;
   final bool modern;
+  final bool showClipboard;
   final VoidCallback onSelectClipboard;
   final ValueChanged<String> onSelectNote;
   final ValueChanged<String> onCloseNote;
@@ -417,6 +430,7 @@ class _NoteTabs extends StatefulWidget {
     required this.notes,
     required this.selectedTab,
     required this.modern,
+    this.showClipboard = true,
     required this.onSelectClipboard,
     required this.onSelectNote,
     required this.onCloseNote,
@@ -465,7 +479,9 @@ class _NoteTabsState extends State<_NoteTabs> {
       ),
       child: Row(
         children: [
-          InkWell(
+          if (widget.showClipboard)
+            InkWell(
+            key: const ValueKey('tab.clipboard'),
             onTap: widget.onSelectClipboard,
             child: Container(
               width: 48,
@@ -669,22 +685,23 @@ class _AppDrawerState extends State<_AppDrawer> {
                       ),
                     ),
                   Container(height: 1, color: colors.divider, margin: const EdgeInsets.symmetric(vertical: 8)),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
-                    child: Row(
-                      children: [
-                        Icon(Icons.content_paste, size: 20, color: colors.textSecondary),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            t.t('clipboard.save'),
-                            style: TextStyle(fontFamily: 'Manrope', fontSize: 15, color: colors.text),
+                  if (!store.isModern)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
+                      child: Row(
+                        children: [
+                          Icon(Icons.content_paste, size: 20, color: colors.textSecondary),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              t.t('clipboard.save'),
+                              style: TextStyle(fontFamily: 'Manrope', fontSize: 15, color: colors.text),
+                            ),
                           ),
-                        ),
-                        Switch.adaptive(value: store.saveLinksEnabled, onChanged: store.setSaveLinksEnabled),
-                      ],
+                          Switch.adaptive(value: store.saveLinksEnabled, onChanged: store.setSaveLinksEnabled),
+                        ],
+                      ),
                     ),
-                  ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
                     child: Row(

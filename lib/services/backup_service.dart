@@ -122,7 +122,9 @@ Map<String, dynamic> _parseSnapshot(Map<String, dynamic> raw) {
         ? (raw['appearance'] ?? 'classic').toString()
         : 'classic';
     final theme = (raw['colorTheme'] ?? raw['proTheme'] ?? 'auto').toString();
-    final colorTheme = colorThemeIds.contains(theme) ? theme : 'auto';
+    final colorTheme = ['auto', 'light', 'dark', 'dimmed', 'contrast', 'sepia', 'ocean'].contains(theme)
+        ? theme
+        : 'auto';
     final noteIds = notes.map((n) => n.id).toSet();
     final activeNoteId = (raw['activeNoteId'] ?? notes.first.id).toString();
     final selectedTab = (raw['selectedTab'] ?? notes.first.id).toString();
