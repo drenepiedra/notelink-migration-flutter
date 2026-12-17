@@ -1108,41 +1108,49 @@ class _TrailingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppTheme.of(context).colors;
+    final gutter = Container(
+      width: 40,
+      height: 44,
+      alignment: Alignment.centerRight,
+      padding: const EdgeInsets.only(right: 10),
+      decoration: modern
+          ? null
+          : BoxDecoration(border: Border(right: BorderSide(color: colors.divider, width: 1))),
+      child: Text(
+        '$number',
+        style: TextStyle(
+          fontFamily: 'JetBrainsMono',
+          fontSize: 12,
+          color: colors.textSecondary,
+        ),
+      ),
+    );
+    if (modern) {
+      // Same geometry as an editable line: number centered in a 44px row and
+      // the hairline at the bottom. Previously the divider sat in the middle
+      // of the trailing rows, creating an extra line right after the last
+      // real line (e.g. between lines 5 and 6).
+      return InkWell(
+        onTap: onTap,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(height: 44, child: Row(children: [gutter])),
+            Container(
+              height: 0.7,
+              margin: const EdgeInsets.only(left: 52, right: 16),
+              color: colors.divider,
+            ),
+          ],
+        ),
+      );
+    }
     return InkWell(
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(minHeight: 44),
-        decoration: modern
-            ? null
-            : BoxDecoration(border: Border(bottom: BorderSide(color: colors.divider, width: 1))),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              alignment: Alignment.centerRight,
-              padding: const EdgeInsets.only(right: 10),
-              decoration: modern
-                  ? null
-                  : BoxDecoration(border: Border(right: BorderSide(color: colors.divider, width: 1))),
-              child: Text(
-                '$number',
-                style: TextStyle(
-                  fontFamily: 'JetBrainsMono',
-                  fontSize: 12,
-                  color: colors.textSecondary,
-                ),
-              ),
-            ),
-            if (modern)
-              Expanded(
-                child: Container(
-                  height: 0.7,
-                  margin: const EdgeInsets.only(left: 12, right: 16),
-                  color: colors.divider,
-                ),
-              ),
-          ],
-        ),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: colors.divider, width: 1))),
+        child: Row(children: [gutter]),
       ),
     );
   }

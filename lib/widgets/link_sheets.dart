@@ -96,7 +96,11 @@ Future<void> showLinkDetailSheet(
                 if (fromNote && lineId != null) {
                   store.deleteLine(store.activeNoteId, lineId);
                 } else {
-                  store.insertLinkLine(store.activeNoteId, link.id);
+                  final target = store.activeNoteId;
+                  if (store.insertLinkLine(target, link.id)) {
+                    // Show the note right away so the new expense line is visible.
+                    store.selectTab(target);
+                  }
                 }
                 Navigator.pop(context);
               },
@@ -479,7 +483,10 @@ Future<void> showPriceSheet(
               label: t.t('sheet.add'),
               icon: Icons.add,
               onPressed: () {
-                store.insertLinkLine(store.activeNoteId, link.id);
+                final target = store.activeNoteId;
+                if (store.insertLinkLine(target, link.id)) {
+                  store.selectTab(target);
+                }
                 Navigator.pop(context);
               },
             ),

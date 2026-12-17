@@ -440,6 +440,27 @@ class AppStore extends ChangeNotifier {
     return newLine.id;
   }
 
+  /// Adds a regular text line after the last written line (before a trailing
+  /// Total, keeping the title first). Used by the receipt scanner.
+  String? insertTextLine(String noteId, String text) {
+    final note = noteById(noteId);
+    if (note == null) return null;
+    final newLine = NoteLine(id: uid('line'), kind: LineKind.text, text: text);
+    final lastWritten = _findLastWrittenIndex(note.lines);
+    var insertAt = lastWritten + 1;
+    if (lastWritten >= 0) {
+      final target = note.lines[lastWritten];
+      if (target.isText && isTotalText(target.text) && lastWritten != 1) {
+        insertAt = lastWritten;
+      }
+    }
+    if (insertAt < 1) insertAt = 1;
+    if (insertAt > note.lines.length) insertAt = note.lines.length;
+    note.lines.insert(insertAt, newLine);
+    _changed();
+    return newLine.id;
+  }
+
   int _findLastWrittenIndex(List<NoteLine> lines) {
     bool written(NoteLine l) => l.kind == LineKind.link || l.text.trim().isNotEmpty;
     for (var i = lines.length - 1; i >= 0; i--) {

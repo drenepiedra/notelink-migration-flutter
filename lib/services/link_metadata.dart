@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../core/amount_text.dart';
 import '../core/currency.dart';
 import '../core/sources.dart';
 
@@ -34,6 +35,10 @@ String? normalizeUrl(String raw) {
   if (parsed.scheme != 'http' && parsed.scheme != 'https') return null;
   final host = parsed.host.toLowerCase();
   if (host.isEmpty || !host.contains('.')) return null;
+  // Require an alphabetic TLD ("example.com") so clipboard text like "v1.2.3"
+  // is never mistaken for a link.
+  final tld = host.split('.').last;
+  if (!RegExp(r'^[a-z]{2,}$').hasMatch(tld)) return null;
 
   final tracking = RegExp(r'^(utm_|fbclid$|gclid$|mc_|igshid$)', caseSensitive: false);
   final pairs = <MapEntry<String, String>>[];
@@ -52,6 +57,35 @@ String? normalizeUrl(String raw) {
       .join('&');
   final path = parsed.path == '/' ? '' : parsed.path.replaceFirst(RegExp(r'/+$'), '');
   return '${parsed.scheme}://$host$path${query.isNotEmpty ? '?$query' : ''}';
+}
+
+String _trimUrlTail(String url) => url.replaceFirst(RegExp(r'[.,;:!?)\]}>»"”’]+$'), '');
+
+/// Finds a link inside arbitrary clipboard text ("Mira esto: https://...").
+String? extractUrlFromText(String raw) {
+  final text = raw.trim();
+  if (text.isEmpty) return null;
+  if (!RegExp(r'\s').hasMatch(text)) {
+    final direct = normalizeUrl(_trimUrlTail(text));
+    if (direct != null) return direct;
+  }
+  final scheme = RegExp(r'https?://[^\s<>"”’)\]]+', caseSensitive: false).firstMatch(text);
+  if (scheme != null) {
+    final found = normalizeUrl(_trimUrlTail(scheme.group(0)!));
+    if (found != null) return found;
+  }
+  final www = RegExp(r'(?:^|[\s(\[{«"“‘])(www\.[^\s<>"”’)\]]+)', caseSensitive: false).firstMatch(text);
+  if (www != null) {
+    final found = normalizeUrl(_trimUrlTail(www.group(1)!));
+    if (found != null) return found;
+  }
+  if (!RegExp(r'\s').hasMatch(text)) {
+    final bare = RegExp(r'^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?(?:[/?#][^\s]*)?$', caseSensitive: false);
+    if (bare.hasMatch(text) && RegExp(r'\.[a-z]{2,}(?::\d+|[/?#]|$)', caseSensitive: false).hasMatch(text)) {
+      return normalizeUrl(_trimUrlTail(text));
+    }
+  }
+  return null;
 }
 
 String domainOf(String normalizedUrl) {
@@ -250,19 +284,7 @@ String? _pageTitle(String html) {
   return m == null ? null : _decodeEntities(m.group(1)!.trim());
 }
 
-double? parsePriceString(String raw) {
-  var s = raw.trim().replaceAll(RegExp(r'[^0-9.,]'), '');
-  if (s.isEmpty) return null;
-  final lastComma = s.lastIndexOf(',');
-  final lastDot = s.lastIndexOf('.');
-  if (lastComma > lastDot) {
-    s = s.replaceAll('.', '').replaceFirst(',', '.');
-  } else {
-    s = s.replaceAll(',', '');
-  }
-  final value = double.tryParse(s);
-  return value != null && value.isFinite ? value : null;
-}
+double? parsePriceString(String raw) => parseLocalizedAmount(raw);
 
 String? parseCurrencyCode(String jsonText) {
   final match = RegExp(r'"priceCurrency"\s*:\s*"([A-Za-z]{3})"').firstMatch(jsonText);
@@ -460,12 +482,32 @@ _ParsedMetadata _parseMetadata(String html) {
     }
   }
   if (parsed.price == null) {
-    final metaPrice = _metaContent(html, 'product:price:amount') ?? _metaContent(html, 'og:price:amount');
+    final metaPrice = _metaContent(html, 'product:price:amount') ??
+        _metaContent(html, 'og:price:amount') ??
+        _metaContent(html, 'og:price:standard_amount');
     if (metaPrice != null) {
       final price = parsePriceString(metaPrice);
       if (price != null) {
         parsed.price = price;
-        parsed.currency = _metaContent(html, 'product:price:currency') ?? parsed.currency ?? r'$';
+        parsed.currency = _metaContent(html, 'product:price:currency') ??
+            _metaContent(html, 'og:price:currency') ??
+            parsed.currency ??
+            r'$';
+      }
+    }
+  }
+  if (parsed.price == null) {
+    // Last resort for stores that embed the price only in inline scripts
+    // (e.g. `"price": 59900` or `"salePrice":"59.900"`).
+    final embedded = RegExp(
+      r'"(?:salePrice|currentPrice|productPrice|price)"\s*:\s*"?(\d[\d.,]{0,15})"?',
+      caseSensitive: false,
+    ).firstMatch(html);
+    if (embedded != null) {
+      final price = parsePriceString(embedded.group(1)!);
+      if (price != null && price > 0) {
+        parsed.price = (price * 100).round() / 100;
+        parsed.currency = parseCurrencyCode(html) ?? parsed.currency ?? r'$';
       }
     }
   }

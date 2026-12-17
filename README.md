@@ -15,7 +15,7 @@ Android 7.0+.
 - El bundle para Play (`NoteLink-1.0.0.aab` / `dist/NoteLink-1.0.0.aab`) se genera
   localmente con `flutter build appbundle --release`; no se guarda en git por tamaño.
 
-Versión: `versionName 1.0.0` / `versionCode 5` (el `4` del proyecto React Native
+Versión: `versionName 1.0.0` / `versionCode 7` (el `4` del proyecto React Native
 queda atrás; Play exige un código mayor que el último subido). Firmado con la
 **upload key** del proyecto original, no con la clave de depuración.
 
@@ -51,9 +51,16 @@ Los antiguos `NoteLink-Free*.apk` eran una build de pruebas con paquete
 - Líneas `Total` (con saldo inicial), ingresos `+`, what-if `?`, comentarios `//`,
   secciones plegables `#`, resúmenes `Total gastos/ingresos/balance`.
 - Pestañas de notas + Portapapeles; barra de resumen; teclado rápido.
-- Portapapeles: captura en primer plano, detección de título/imagen/precio (Open Graph,
-  JSON-LD, Amazon), chips de precio, fijados, filtro por plataforma, swipe para editar/
-  borrar, detalle de enlace y hoja “añadir a la nota” con impacto en Total/Balance.
+- Portapapeles: captura automática del enlace copiado mientras la app está en primer
+  plano (al volver a la app y sondeo en la pestaña Portapapeles), detección de título/
+  imagen/precio (Open Graph, JSON-LD, Amazon, precios con separadores de miles), chips
+  de precio, fijados, filtro por plataforma, deslizar a la derecha para editar y a la
+  izquierda para borrar, detalle de enlace y hoja “añadir a la nota” con impacto en
+  Total/Balance (abre la nota para ver la línea agregada).
+- Cámara: apartado “Escanear recibo” en el menú lateral. Muestra la cámara con un
+  recuadro guía, toma la foto, lee el recibo con OCR en el dispositivo (ML Kit), detecta
+  el total (TOTAL A PAGAR, GRAN TOTAL, etc.) y agrega la línea del gasto a la nota activa
+  (con opción de deshacer).
 - Menú de línea al mantener pulsado: compartir, fijar, estadísticas, copiar línea/resultado,
   seleccionar y borrar. Selección múltiple.
 - Compartir como imagen: una nota entera (logo, título y líneas con sus valores) o una

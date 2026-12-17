@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +20,7 @@ import 'calendar_screen.dart';
 import 'commands_screen.dart';
 import 'debts_screen.dart';
 import 'history_screen.dart';
+import 'receipt_scanner_screen.dart';
 import 'search_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -27,6 +29,10 @@ class HomeScreen extends StatefulWidget {
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
+
+/// `flutter test` sets this environment variable. Clipboard polling timers
+/// would outlive widget tests, so they are skipped there.
+final bool _kFlutterTestMode = Platform.environment.containsKey('FLUTTER_TEST');
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
@@ -37,6 +43,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _clipBusy = false;
   bool _priceOpen = false;
   String? _lastClipboard;
+  Timer? _clipboardRetry;
+  Timer? _clipboardPoll;
 
   @override
   void initState() {
@@ -46,11 +54,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _lastSelectedTab = _store.selectedTab;
     _pages = PageController(initialPage: _indexFor(_store));
     _store.addListener(_onStoreChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkClipboard());
+    _syncClipboardPolling();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkClipboard();
+      _clipboardFocusRetries();
+    });
   }
 
   @override
   void dispose() {
+    _clipboardRetry?.cancel();
+    _clipboardPoll?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _store.removeListener(_onStoreChanged);
     _pages.dispose();
@@ -59,10 +73,51 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _checkClipboard();
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+    if (state == AppLifecycleState.resumed) {
+      // Coming back from another app (e.g. a store) is the most common moment
+      // to have a fresh link in the clipboard.
+      _syncClipboardPolling();
+      _checkClipboard();
+      _clipboardFocusRetries();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      _clipboardRetry?.cancel();
+      _clipboardRetry = null;
+      _clipboardPoll?.cancel();
+      _clipboardPoll = null;
       unawaited(_store.flush());
     }
+  }
+
+  /// Android can refuse clipboard reads for a few milliseconds after the app
+  /// regains focus, so re-check once shortly after resuming.
+  void _clipboardFocusRetries() {
+    if (_kFlutterTestMode) return;
+    _clipboardRetry?.cancel();
+    _clipboardRetry = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted) return;
+      _checkClipboard();
+    });
+  }
+
+  /// While the Clipboard tab is visible and the app is in the foreground,
+  /// poll often enough that a copied link shows up right away.
+  void _syncClipboardPolling() {
+    final shouldPoll = !_kFlutterTestMode &&
+        !_store.isModern &&
+        _store.selectedTab == 'clipboard' &&
+        _store.saveLinksEnabled;
+    if (!shouldPoll) {
+      _clipboardPoll?.cancel();
+      _clipboardPoll = null;
+      return;
+    }
+    _clipboardPoll ??= Timer.periodic(const Duration(milliseconds: 1200), (_) {
+      if (!mounted) return;
+      if (_store.isModern || _store.selectedTab != 'clipboard' || !_store.saveLinksEnabled) return;
+      _checkClipboard();
+    });
   }
 
   /// The Modern appearance is notes-only, so the links/clipboard tab only
@@ -82,8 +137,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (_lastSelectedTab != _store.selectedTab) {
       _lastSelectedTab = _store.selectedTab;
       if (mounted) setState(() => _selectedLines = null);
-      if (_store.selectedTab == 'clipboard') _checkClipboard();
+      if (_store.selectedTab == 'clipboard') {
+        _checkClipboard();
+        _clipboardFocusRetries();
+      }
     }
+    _syncClipboardPolling();
     if (!_pages.hasClients) return;
     final current = _pages.page?.round();
     if (current == target) return;
@@ -127,7 +186,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (text == null || text.isEmpty) return;
     if (text == _lastClipboard) return;
-    final normalized = normalizeUrl(text);
+    final normalized = extractUrlFromText(text);
     if (normalized == null) return;
     if (store.links.any((l) => l.normalizedUrl == normalized)) {
       _lastClipboard = text;
@@ -258,6 +317,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onOpenCalendar: () {
           Navigator.pop(context);
           Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CalendarScreen()));
+        },
+        onOpenReceiptScanner: () {
+          Navigator.pop(context);
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ReceiptScannerScreen()));
         },
         onOpenCommands: () {
           Navigator.pop(context);
@@ -591,6 +654,7 @@ class _AppDrawer extends StatefulWidget {
   final VoidCallback onOpenHistory;
   final VoidCallback onOpenDebts;
   final VoidCallback onOpenCalendar;
+  final VoidCallback onOpenReceiptScanner;
   final VoidCallback onOpenCommands;
   final VoidCallback onOpenBackup;
   final VoidCallback onOpenLegal;
@@ -600,6 +664,7 @@ class _AppDrawer extends StatefulWidget {
     required this.onOpenHistory,
     required this.onOpenDebts,
     required this.onOpenCalendar,
+    required this.onOpenReceiptScanner,
     required this.onOpenCommands,
     required this.onOpenBackup,
     required this.onOpenLegal,
@@ -747,6 +812,11 @@ class _AppDrawerState extends State<_AppDrawer> {
                   _DrawerRow(icon: Icons.history, label: t.t('history.title'), onTap: widget.onOpenHistory),
                   _DrawerRow(icon: Icons.payments_outlined, label: t.t('debts.title'), onTap: widget.onOpenDebts),
                   _DrawerRow(icon: Icons.calendar_month_outlined, label: t.t('calendar.title'), onTap: widget.onOpenCalendar),
+                  _DrawerRow(
+                    icon: Icons.document_scanner_outlined,
+                    label: t.t('receipt.title'),
+                    onTap: widget.onOpenReceiptScanner,
+                  ),
                   _DrawerRow(icon: Icons.tag, label: t.t('commands.title'), onTap: widget.onOpenCommands),
                   _DrawerRow(icon: Icons.download_outlined, label: t.t('backup.title'), onTap: widget.onOpenBackup),
                   Container(height: 1, color: colors.divider, margin: const EdgeInsets.symmetric(vertical: 8)),

@@ -47,15 +47,20 @@ class LinkRow extends StatelessWidget {
         alignment: Alignment.centerRight,
         label: strings.t('a11y.deleteLink'),
       ),
+      // Swipe right → edit, swipe left → delete. Editing opens the sheet while
+      // the row springs back; deleting lets the Dismissible finish its slide
+      // and removes the link from the store in onDismissed.
       confirmDismiss: (direction) async {
         if (direction == DismissDirection.startToEnd) {
           HapticFeedback.selectionClick();
           onEdit();
-        } else if (direction == DismissDirection.endToStart) {
-          HapticFeedback.mediumImpact();
-          onDelete();
+          return false;
         }
-        return false;
+        HapticFeedback.mediumImpact();
+        return true;
+      },
+      onDismissed: (direction) {
+        onDelete();
       },
       child: InkWell(
         onTap: onOpen,
