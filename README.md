@@ -15,7 +15,7 @@ Android 7.0+.
 - El bundle para Play (`NoteLink-1.0.0.aab` / `dist/NoteLink-1.0.0.aab`) se genera
   localmente con `flutter build appbundle --release`; no se guarda en git por tamaño.
 
-Versión: `versionName 1.0.0` / `versionCode 7` (el `4` del proyecto React Native
+Versión: `versionName 1.0.0` / `versionCode 10` (el `4` del proyecto React Native
 queda atrás; Play exige un código mayor que el último subido). Firmado con la
 **upload key** del proyecto original, no con la clave de depuración.
 

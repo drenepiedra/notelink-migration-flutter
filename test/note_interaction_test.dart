@@ -133,6 +133,26 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   });
 
+  testWidgets('opening the drawer dismisses the keyboard of the focused line', (tester) async {
+    await pumpApp(tester);
+    final second = find.byType(TextField).at(1);
+    await tester.tapAt(tester.getCenter(second));
+    await tester.pump();
+    final node = tester.widget<TextField>(second).focusNode;
+    expect(node?.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    await tester.tap(find.byIcon(Icons.menu).first);
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(node?.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(find.text('Historial'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
   testWidgets('pro settings fit with large text', (tester) async {
     final store = await pumpApp(tester);
     store.setFontScale(1.4);

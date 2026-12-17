@@ -172,6 +172,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _store.selectTab(tab);
   }
 
+  /// The drawer is a menu, not a form: opening it must always dismiss the
+  /// keyboard so it does not cover the options.
+  void _openDrawer() {
+    FocusScope.of(context).unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
+    SystemChannels.textInput.invokeMethod<void>('TextInput.hide').ignore();
+    _scaffoldKey.currentState?.openDrawer();
+  }
+
   Future<void> _checkClipboard() async {
     if (_clipBusy) return;
     final store = _store;
@@ -296,6 +305,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     final scaffold = Scaffold(
       key: _scaffoldKey,
+      onDrawerChanged: (isOpened) {
+        if (isOpened) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          SystemChannels.textInput.invokeMethod<void>('TextInput.hide').ignore();
+        }
+      },
       backgroundColor: theme.modern && !store.isCards ? colors.proBg : colors.bg,
       drawer: _AppDrawer(
         onNewNote: () {
@@ -342,10 +357,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       body: SafeArea(
         child: store.isCards
             ? CardsView(
-                onMenu: () {
-                  FocusManager.instance.primaryFocus?.unfocus();
-                  _scaffoldKey.currentState?.openDrawer();
-                },
+                onMenu: _openDrawer,
                 onSearch: () {
                   FocusManager.instance.primaryFocus?.unfocus();
                   Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SearchScreen()));
@@ -365,10 +377,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     )
                   else
                     AppTopBar(
-                      onMenu: () {
-                        FocusManager.instance.primaryFocus?.unfocus();
-                        _scaffoldKey.currentState?.openDrawer();
-                      },
+                      onMenu: _openDrawer,
                       onSearch: () {
                         FocusManager.instance.primaryFocus?.unfocus();
                         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SearchScreen()));
