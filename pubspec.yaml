@@ -2,7 +2,7 @@ name: notelink
 description: "NoteLink — a notepad that calculates and keeps your links. Free edition."
 publish_to: 'none'
 
-version: 1.0.0+10
+version: 1.0.0+61
 
 environment:
   sdk: ^3.13.5
