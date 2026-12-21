@@ -1,3 +1,4 @@
+import '../core/currency.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -182,6 +183,10 @@ class _SettingsSheet extends StatelessWidget {
                         onChanged: store.setShowCents,
                       ),
                       _divider(colors),
+                      _CurrencyRow(store: store),
+                      _divider(colors),
+                      _NumberFormatRow(store: store),
+                      _divider(colors),
                       _LanguageRow(store: store),
                       _divider(colors),
                       _TextSizeRow(store: store),
@@ -351,6 +356,137 @@ class _SwitchRow extends StatelessWidget {
             Switch.adaptive(value: value, onChanged: onChanged),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _CurrencyRow extends StatelessWidget {
+  final AppStore store;
+  const _CurrencyRow({required this.store});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = store.strings;
+    final colors = AppTheme.of(context).colors;
+    final current = store.currency == 'auto'
+        ? t.t('money.currencyAuto', {'code': store.effectiveCurrency})
+        : store.currency;
+    return InkWell(
+      onTap: () async {
+        final picked = await showAppSheet<String>(
+          context,
+          Builder(builder: (context) {
+            final colors = AppTheme.of(context).colors;
+            final codes = ['auto', ...currencies.keys];
+            return ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+              children: [
+                const Center(child: SheetHandle()),
+                SheetHeader(title: t.t('money.currency'), onClose: () => Navigator.pop(context), closeLabel: t.t('a11y.close')),
+                for (final code in codes)
+                  ListTile(
+                    dense: true,
+                    title: Text(
+                      code == 'auto'
+                          ? t.t('money.currencyAuto', {'code': store.effectiveCurrencyAuto})
+                          : '$code  ${currencies[code]!.symbol}',
+                      style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, color: colors.text),
+                    ),
+                    trailing: store.currency == code ? Icon(Icons.check, color: colors.accent) : null,
+                    onTap: () => Navigator.pop(context, code),
+                  ),
+              ],
+            );
+          }),
+        );
+        if (picked != null) store.setCurrency(picked);
+      },
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 54),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 2,
+              child: Text(
+                t.t('money.currency'),
+                style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, fontSize: 15, color: colors.text),
+              ),
+            ),
+            Flexible(
+              child: Text(
+                current,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontFamily: 'Manrope', fontSize: 13, color: colors.textSecondary),
+              ),
+            ),
+            Icon(Icons.chevron_right, size: 19, color: colors.textSecondary),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NumberFormatRow extends StatelessWidget {
+  final AppStore store;
+  const _NumberFormatRow({required this.store});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = store.strings;
+    final colors = AppTheme.of(context).colors;
+    final options = {
+      'auto': t.t('money.numberAuto'),
+      'comma': t.t('money.numberComma'),
+      'dot': t.t('money.numberDot'),
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            t.t('money.numberFormat'),
+            style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, fontSize: 15, color: colors.text),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (final entry in options.entries)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: InkWell(
+                      onTap: () => store.setNumberFormat(entry.key),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        height: 32,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: store.numberFormat == entry.key ? colors.accent : colors.card,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: store.numberFormat == entry.key ? colors.accent : colors.border),
+                        ),
+                        child: Text(
+                          entry.value,
+                          style: TextStyle(
+                            fontFamily: 'Manrope',
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                            color: store.numberFormat == entry.key ? colors.white : colors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

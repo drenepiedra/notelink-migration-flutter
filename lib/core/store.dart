@@ -119,6 +119,9 @@ class AppStore extends ChangeNotifier {
     return _localeCurrency ?? 'USD';
   }
 
+  /// Currency that "automatic" resolves to on this phone.
+  String get effectiveCurrencyAuto => _localeCurrency ?? 'USD';
+
   bool get effectiveDecimalComma {
     if (numberFormat == 'comma') return true;
     if (numberFormat == 'dot') return false;

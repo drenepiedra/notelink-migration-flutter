@@ -15,7 +15,9 @@ import '../screens/commands_screen.dart';
 import '../services/share_image.dart';
 import '../theme/app_theme.dart';
 import 'common.dart';
+import 'expense_sheets.dart';
 import 'line_menu.dart';
+import '../core/expense_summary.dart';
 
 class NoteEditor extends StatefulWidget {
   final String noteId;
@@ -191,8 +193,22 @@ class NoteEditorState extends State<NoteEditor> {
     final store = context.read<AppStore>();
     final note = store.noteById(widget.noteId);
     if (note == null) return;
-    final index = note.lines.indexWhere((l) => l.id == line.id);
+    var index = note.lines.indexWhere((l) => l.id == line.id);
     if (index < 0) return;
+    if (index > 0 && line.isText && !line.pinned) {
+      final original = line.text;
+      final parts = splitExpenseLine(original);
+      if (parts != null) {
+        final ids = store.splitLine(widget.noteId, line.id, parts);
+        if (ids.length > 1) {
+          _controllers[line.id]?.text = parts.first;
+          _showSplitUndo(line.id, original, ids);
+          index = note.lines.indexWhere((l) => l.id == ids.last);
+          line = note.lines[index];
+        }
+      }
+    }
+    checkBudgetAlerts(context);
     if (index + 1 < note.lines.length) {
       final next = note.lines[index + 1];
       if (next.isText && next.text.isEmpty && !next.pinned) {
@@ -202,6 +218,24 @@ class NoteEditorState extends State<NoteEditor> {
     }
     final newId = store.insertLineAfter(widget.noteId, line.id);
     if (newId != null) _focusLineLater(newId);
+  }
+
+  void _showSplitUndo(String firstId, String original, List<String> ids) {
+    final store = context.read<AppStore>();
+    final t = store.strings;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(t.t('money.split', {'count': '${ids.length}'})),
+        action: SnackBarAction(
+          label: t.t('money.undo'),
+          onPressed: () {
+            store.deleteLines(widget.noteId, ids.skip(1));
+            store.setLineText(widget.noteId, firstId, original);
+            _controllers[firstId]?.text = original;
+          },
+        ),
+      ),
+    );
   }
 
   void _deleteLine(NoteLine line, int index) {
@@ -734,6 +768,8 @@ class NoteEditorState extends State<NoteEditor> {
         );
         final comment = isCommentLine(line.text);
         final locked = line.pinned;
+        final category = lineCategory(store, calc, line, itemIndex);
+        final notUnderstood = lineNotUnderstood(calc, line, itemIndex);
 
         return KeyedSubtree(
           key: _rowKey(line.id),
@@ -925,17 +961,49 @@ class NoteEditorState extends State<NoteEditor> {
                                     ),
                                   ),
                                 if (display.value != null)
-                                  Padding(
-                                    padding: const EdgeInsets.only(left: 8),
-                                    child: Text(
-                                      display.value!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontFamily: 'JetBrainsMono',
-                                        fontWeight: total || totalRef ? FontWeight.w700 : FontWeight.w500,
-                                        fontSize: 15,
-                                        color: resultColor,
+                                  GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: widget.selectionMode || itemIndex == 0 || total
+                                        ? null
+                                        : () => showLineInsightSheet(context, noteId: widget.noteId, lineId: line.id),
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(left: 8),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (category != null)
+                                            Padding(
+                                              padding: const EdgeInsets.only(right: 5),
+                                              child: Text(
+                                                category.emoji,
+                                                semanticsLabel: category.name(store.language),
+                                                style: const TextStyle(fontSize: 13),
+                                              ),
+                                            ),
+                                          Text(
+                                            display.value!,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontFamily: 'JetBrainsMono',
+                                              fontWeight: total || totalRef ? FontWeight.w700 : FontWeight.w500,
+                                              fontSize: 15,
+                                              color: resultColor,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                else if (notUnderstood && !focused)
+                                  InkResponse(
+                                    onTap: () => showLineInsightSheet(context, noteId: widget.noteId, lineId: line.id),
+                                    radius: 18,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(left: 8),
+                                      child: Tooltip(
+                                        message: t.t('money.notUnderstood'),
+                                        child: Icon(Icons.help_outline, size: 18, color: colors.danger.withValues(alpha: 0.75)),
                                       ),
                                     ),
                                   ),

@@ -1,3 +1,4 @@
+import 'summary_screen.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -333,6 +334,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Navigator.pop(context);
           Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CalendarScreen()));
         },
+        onOpenSummary: () {
+          Navigator.pop(context);
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SummaryScreen()));
+        },
         onOpenReceiptScanner: () {
           Navigator.pop(context);
           Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ReceiptScannerScreen()));
@@ -664,6 +669,7 @@ class _AppDrawer extends StatefulWidget {
   final VoidCallback onOpenDebts;
   final VoidCallback onOpenCalendar;
   final VoidCallback onOpenReceiptScanner;
+  final VoidCallback onOpenSummary;
   final VoidCallback onOpenCommands;
   final VoidCallback onOpenBackup;
   final VoidCallback onOpenLegal;
@@ -674,6 +680,7 @@ class _AppDrawer extends StatefulWidget {
     required this.onOpenDebts,
     required this.onOpenCalendar,
     required this.onOpenReceiptScanner,
+    required this.onOpenSummary,
     required this.onOpenCommands,
     required this.onOpenBackup,
     required this.onOpenLegal,
@@ -818,6 +825,7 @@ class _AppDrawerState extends State<_AppDrawer> {
                     ),
                   ),
                   Container(height: 1, color: colors.divider, margin: const EdgeInsets.symmetric(vertical: 8)),
+                  _DrawerRow(icon: Icons.pie_chart_outline, label: t.t('money.summary'), onTap: widget.onOpenSummary),
                   _DrawerRow(icon: Icons.history, label: t.t('history.title'), onTap: widget.onOpenHistory),
                   _DrawerRow(icon: Icons.payments_outlined, label: t.t('debts.title'), onTap: widget.onOpenDebts),
                   _DrawerRow(icon: Icons.calendar_month_outlined, label: t.t('calendar.title'), onTap: widget.onOpenCalendar),
