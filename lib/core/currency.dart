@@ -1,3 +1,5 @@
+import 'calc_settings.dart';
+
 class CurrencyInfo {
   final String code;
   final String symbol;
@@ -82,18 +84,57 @@ final RegExp _codeRe = RegExp(
 final RegExp _singleSymbolRe =
     RegExp('[${_symbolToCode.keys.map(RegExp.escape).join()}]');
 
+/// The user's own currency (Settings → Currency), USD when unset.
+CurrencyInfo get userCurrency => currencies[CalcSettings.defaultCurrency.toUpperCase()] ?? defaultCurrency;
+
+/// Currencies written with a plain `$` locally (pesos, dollars).
+bool _isDollarFamily(CurrencyInfo info) => info.symbol.endsWith(r'$');
+
+/// Code that a bare `$` stands for: the user's currency when it is a peso or
+/// dollar, USD otherwise.
+String get dollarSignCode => _isDollarFamily(userCurrency) ? userCurrency.code : 'USD';
+
 CurrencyInfo resolveCurrency(String? code) {
-  if (code == null) return defaultCurrency;
+  if (code == null) return userCurrency;
   final key = code.trim().toUpperCase();
-  if (key.isEmpty) return defaultCurrency;
+  if (key.isEmpty) return userCurrency;
   return currencies[key] ?? CurrencyInfo(key, key, 2);
 }
+
+/// Symbol shown for [info]: the user's own peso/dollar shows as a plain `$`.
+String displaySymbol(CurrencyInfo info) {
+  if (info.code == userCurrency.code && _isDollarFamily(info)) return r'$';
+  return info.symbol;
+}
+
+const Map<String, String> _currencyWords = {
+  'dolar': 'USD',
+  'dolares': 'USD',
+  'dólar': 'USD',
+  'dólares': 'USD',
+  'dollar': 'USD',
+  'dollars': 'USD',
+  'bucks': 'USD',
+  'euro': 'EUR',
+  'euros': 'EUR',
+  'sol': 'PEN',
+  'soles': 'PEN',
+  'reales': 'BRL',
+  'libras esterlinas': 'GBP',
+  'yenes': 'JPY',
+};
+
+final RegExp _currencyWordRe = RegExp(
+  r'(?<![A-Za-z\u00c0-\u024f])(' + _currencyWords.keys.join('|') + r'|pesos?)(?![A-Za-z\u00c0-\u024f])',
+  caseSensitive: false,
+);
 
 String? symbolToCode(String? symbol) {
   if (symbol == null) return null;
   final s = symbol.trim();
   if (s.isEmpty) return null;
   if (currencies.containsKey(s.toUpperCase())) return s.toUpperCase();
+  if (s == r'$') return dollarSignCode;
   final direct = _symbolToCode[s];
   if (direct != null) return direct;
   for (final pair in _multiSymbols) {
@@ -110,7 +151,18 @@ String? detectCurrency(String text) {
     if (text.contains(pair[0])) return pair[1];
   }
   final symbolMatch = _singleSymbolRe.firstMatch(text);
-  if (symbolMatch != null) return _symbolToCode[symbolMatch.group(0)!];
+  if (symbolMatch != null) {
+    final symbol = symbolMatch.group(0)!;
+    return symbol == r'$' ? dollarSignCode : _symbolToCode[symbol];
+  }
+  final word = _currencyWordRe.firstMatch(text);
+  if (word != null) {
+    final w = word.group(1)!.toLowerCase();
+    if (w.startsWith('peso')) {
+      return userCurrency.code == 'USD' || !_isDollarFamily(userCurrency) ? null : userCurrency.code;
+    }
+    return _currencyWords[w];
+  }
   return null;
 }
 

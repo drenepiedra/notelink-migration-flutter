@@ -1,3 +1,4 @@
+import 'categories.dart';
 import 'currency.dart';
 import 'evaluator.dart';
 import 'units.dart';
@@ -83,7 +84,7 @@ double? _leadingNumber(String text) {
 }
 
 LineAnalysis analyzeLine(String text, EvalContext ctx) {
-  final trimmed = text.trim();
+  final trimmed = normalizeFreeText(text);
   if (trimmed.isEmpty) return LineAnalysis.empty;
 
   for (final pattern in _rangePatterns) {
@@ -143,6 +144,8 @@ LineAnalysis analyzeLine(String text, EvalContext ctx) {
   final rest = match.group(2)!;
   if (RegExp(r'^(?:de|of)\b', caseSensitive: false).hasMatch(rest)) return null;
   if (RegExp(r'[+\-*/×]').hasMatch(rest) || RegExp(r'\d').hasMatch(rest)) return null;
+  // "25 taxi", "40 gasolina": a known expense word makes it money.
+  if (hasExpenseKeyword(rest) && detectUnit(text) == null) return null;
   final quantity = _toNumber(match.group(1));
   if (quantity == null) return null;
   return (quantity: quantity, unit: detectUnit(text));

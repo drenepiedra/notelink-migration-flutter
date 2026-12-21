@@ -1,4 +1,8 @@
+import 'calc_settings.dart';
+import 'categories.dart';
 import 'currency.dart';
+import 'line_dates.dart';
+import 'text_numbers.dart';
 import 'units.dart';
 
 /// Pure calculation engine ported from the React Native app.
@@ -32,7 +36,38 @@ String? totalAmountExpr(String text) {
 
 bool isCommentLine(String text) => RegExp(r'^\s*\/\/').hasMatch(text);
 
-bool isIncomeLine(String text) => RegExp(r'^\s*\+').hasMatch(text);
+/// Income: a line that starts with `+`, or one that names an income word
+/// ("sueldo 2000", "me pagaron 500", "venta bici 80"). Lines that start
+/// with `-` or refer to `Total` ("Sueldo 1200 − Total") stay as they are.
+bool isIncomeLine(String text) {
+  if (RegExp(r'^\s*\+').hasMatch(text)) return true;
+  if (RegExp(r'^\s*[-−–—?]').hasMatch(text)) return false;
+  if (isCommentLine(text)) return false;
+  if (RegExp(r'\btotal\b', caseSensitive: false).hasMatch(text)) return false;
+  if (!RegExp(r'\d').hasMatch(normalizeNumberText(text))) return false;
+  return hasIncomeKeyword(text);
+}
+
+final RegExp _periodPhraseRe = RegExp(
+  r'\s*(?:\b(?:x|por|al|a\s+la|cada|per|a|each)\s*|/\s*)(?:mes|semana|d[ií]a|a[ñn]o|quincena|month|week|day|year)\b',
+  caseSensitive: false,
+);
+final RegExp _periodWordRe = RegExp(
+  r'\b(?:mensual(?:es)?|semanal(?:es)?|diari[oa]s?|anual(?:es)?|quincenal(?:es)?|monthly|weekly|daily|yearly)\b',
+  caseSensitive: false,
+);
+
+/// Turns freely written text into what the calculator reads: localized
+/// numbers and number words become digits, `#tags` and "x mes" / "mensual"
+/// are dropped, and words that join amounts ("y", "más", "entre") become
+/// operators.
+String normalizeFreeText(String text) {
+  var s = stripHashTags(text);
+  s = normalizeNumberText(s);
+  s = stripLineDate(s);
+  s = s.replaceAll(_periodPhraseRe, ' ').replaceAll(_periodWordRe, ' ');
+  return s.replaceAll(RegExp(r'[ \t]+'), ' ').trim();
+}
 
 String? parseAggregateKind(String text) {
   final m = RegExp(r'^\s*total\s+([a-z]+)\s*$', caseSensitive: false).firstMatch(text);
@@ -66,11 +101,26 @@ bool isBudgetReference(String text) {
 }
 
 String _normalizeOperators(String s) {
-  return s
+  return _wordOperators(s
       .replaceAll(RegExp('[×✕]'), '*')
       .replaceAll('÷', '/')
       .replaceAll(RegExp('[−–—]'), '-')
-      .replaceAllMapped(RegExp(r'\bx\b', caseSensitive: false), (_) => '*');
+      .replaceAllMapped(RegExp(r'(?<=\d)\s*[xX]\s*(?=[\d(])'), (_) => ' * ')
+      .replaceAllMapped(RegExp(r'\bx\b', caseSensitive: false), (_) => '*'));
+}
+
+/// Words between amounts that are really operators: "60 entre 3",
+/// "2 y leche 3", "pan 2, leche 3", "100 menos 20".
+String _wordOperators(String s) {
+  return s
+      .replaceAllMapped(
+        RegExp(r'(?<=[\d)])\s+(?:dividido\s+(?:entre|por|en)|divided\s+by|entre|between)\s+(?=[\d(])', caseSensitive: false),
+        (_) => ' / ',
+      )
+      .replaceAllMapped(RegExp(r'(?<=[\d)])\s+(?:por|times)\s+(?=[\d(])', caseSensitive: false), (_) => ' * ')
+      .replaceAllMapped(RegExp(r'(?<=[\d)])\s+(?:menos|minus)\s+', caseSensitive: false), (_) => ' - ')
+      .replaceAllMapped(RegExp(r'(?<=[\d)])\s+(?:y|and|m[aá]s|plus)\s+', caseSensitive: false), (_) => ' + ')
+      .replaceAllMapped(RegExp(r'(?<=[\d)])\s*[,;]\s+(?=[A-Za-z\u00c0-\u024f\d])'), (_) => ' + ');
 }
 
 final RegExp _magnitudeRe = RegExp(r'(\d+(?:\.\d+)?)([kKmM])\b');
@@ -371,7 +421,7 @@ const Set<String> _unitConnectors = {'a', 'at', 'cada', 'por', 'c/u', 'each'};
 bool _isLabelWord(String word, EvalContext ctx, {bool stripKnown = false}) {
   final lower = word.toLowerCase();
   if (_mathWords.contains(lower) || _unitConnectors.contains(lower)) return false;
-  if (detectUnit(word) != null) return false;
+  if (isUnitWord(word)) return false;
   if (!stripKnown) {
     for (final name in ctx.variables.keys) {
       if (name.toLowerCase().split(RegExp(r'\s+')).contains(lower)) return false;
@@ -406,27 +456,47 @@ double? _evalIgnoringLabelWords(String expr, EvalContext ctx) {
   }
 }
 
+final RegExp _fractionRe = RegExp(
+  r'\(?\s*\b(?:(?:la|a|the|one)\s+)?(mitad|half|tercio|tercera\s+parte|third|cuarto|cuarta\s+parte|quarter)\b(?:\s+(?:de|of)\b)?\s*\)?',
+  caseSensitive: false,
+);
+
+double _fractionDivisor(String word) {
+  final w = word.toLowerCase();
+  if (w.startsWith('mitad') || w == 'half') return 2;
+  if (w.startsWith('ter') || w == 'third') return 3;
+  return 4;
+}
+
 double? evaluateLine(String text, [EvalContext? context]) {
   final ctx = context ?? emptyContext;
   if (text.trim().isEmpty) return null;
   if (isCommentLine(text)) return null;
-  final source = isWhatIfLine(text) ? stripWhatIfMarker(text) : text;
+  var source = _wordOperators(normalizeFreeText(isWhatIfLine(text) ? stripWhatIfMarker(text) : text));
+  var divisor = 1.0;
+  final fraction = _fractionRe.firstMatch(source);
+  if (fraction != null && RegExp(r'\d').hasMatch(source)) {
+    divisor = _fractionDivisor(fraction.group(1)!);
+    source = source.replaceRange(fraction.start, fraction.end, ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
   final split = splitLabelAndExpr(source, ctx.variables);
   if (split.expr.isEmpty) return null;
   final value = _evalIgnoringLabelWords(split.expr, ctx);
   if (value == null || !value.isFinite) return null;
-  return (value * 100).round() / 100;
+  return (value / divisor * 100).round() / 100;
 }
 
 String _groupThousands(String digits) {
   final parts = digits.split('.');
   final intPart = parts[0];
+  final group = CalcSettings.decimalComma ? '.' : ',';
+  final decimal = CalcSettings.decimalComma ? ',' : '.';
   final out = StringBuffer();
   for (var i = 0; i < intPart.length; i++) {
-    if (i > 0 && (intPart.length - i) % 3 == 0) out.write(',');
+    if (i > 0 && (intPart.length - i) % 3 == 0) out.write(group);
     out.write(intPart[i]);
   }
-  if (parts.length > 1) out.write('.${parts[1]}');
+  if (parts.length > 1) out.write('$decimal${parts[1]}');
   return out.toString();
 }
 
@@ -435,7 +505,7 @@ String formatCurrency(double value, [String? code, bool showCents = true]) {
   final digits = showCents ? info.decimals : 0;
   final abs = _groupThousands(value.abs().toStringAsFixed(digits));
   final sign = value < 0 ? minusSign : '';
-  return '${info.symbol}$sign$abs';
+  return '${displaySymbol(info)}$sign$abs';
 }
 
 String formatNumber(double value, [String? code]) {
