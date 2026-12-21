@@ -136,5 +136,5 @@ LineDate? findLineDate(String text, {DateTime? now}) {
 String stripLineDate(String text) {
   final found = findLineDate(text);
   if (found == null) return text;
-  return (text.substring(0, found.start) + ' ' + text.substring(found.end)).replaceAll(RegExp(r'\s+'), ' ').trim();
+  return '${text.substring(0, found.start)} ${text.substring(found.end)}'.replaceAll(RegExp(r'\s+'), ' ').trim();
 }

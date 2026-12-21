@@ -4,6 +4,7 @@ import 'package:notelink/core/calc_settings.dart';
 import 'package:notelink/core/categories.dart';
 import 'package:notelink/core/currency.dart';
 import 'package:notelink/core/evaluator.dart';
+import 'package:notelink/core/expense_summary.dart';
 import 'package:notelink/core/line_dates.dart';
 import 'package:notelink/core/models.dart';
 import 'package:notelink/core/note_calc.dart';
@@ -164,6 +165,57 @@ void main() {
 
     test('tags never break the amount', () {
       expect(money('algo 30 #salud'), 30);
+    });
+  });
+
+  group('summary', () {
+    final day = DateTime(2026, 12, 10).millisecondsSinceEpoch;
+    final nov = DateTime(2026, 11, 10).millisecondsSinceEpoch;
+    NoteLine l(String id, String text, [int? at]) => NoteLine(id: id, kind: LineKind.text, text: text, createdAt: at ?? day);
+    final notes = [
+      Note(id: 'a', name: 'Diciembre', createdAt: day, lines: [
+        l('0', 'Diciembre'),
+        l('1', 'sueldo 2.000'),
+        l('2', 'almuerzo 12,50'),
+        l('3', 'uber 7,50'),
+        l('4', 'farmacia 30 #salud'),
+        l('5', 'Total'),
+        l('6', 'Presupuesto 500'),
+        l('7', 'cena 40', nov),
+        l('8', '15/11 taxi 10'),
+      ]),
+    ];
+
+    test('groups by month and category', () {
+      final items = collectExpenses(notes, {}, now: DateTime(2026, 12, 20));
+      final dec = summarizeMonth(items, year: 2026, month: 12, budget: 60, categoryBudgets: {'food': 10});
+      expect(dec.spent, 50);
+      expect(dec.income, 2000);
+      expect(dec.previousSpent, 50);
+      expect(dec.categories.first.category.id, 'health');
+      final food = dec.categories.firstWhere((c) => c.category.id == 'food');
+      expect(food.amount, 12.5);
+      final alerts = budgetAlerts(dec, 'es');
+      expect(alerts.map((a) => a.key), containsAll(['2026-12:all:80', '2026-12:food:100']));
+    });
+
+    test('csv export', () {
+      final items = collectExpenses(notes, {}, now: DateTime(2026, 12, 20));
+      final csv = expensesToCsv(items, 'es');
+      expect(csv, contains('Fecha,Tipo,Categoría'));
+      expect(csv, contains('2026-12-10,Gasto,Comida,"almuerzo 12,50",12.50,USD,Diciembre'));
+      expect(csv, contains('2026-11-15,Gasto,Transporte'));
+    });
+  });
+
+  group('split lines', () {
+    test('several expenses in one line', () {
+      expect(splitExpenseLine('almuerzo 12 y taxi 8'), ['almuerzo 12', 'taxi 8']);
+      expect(splitExpenseLine('pan 2, leche 3, huevos 5'), ['pan 2', 'leche 3', 'huevos 5']);
+      expect(splitExpenseLine('Gas 40 + 35'), isNull);
+      expect(splitExpenseLine('almuerzo 12,50'), isNull);
+      expect(splitExpenseLine('cena 60 entre 3'), isNull);
+      expect(splitExpenseLine('almuerzo 12 y 8'), isNull);
     });
   });
 }
