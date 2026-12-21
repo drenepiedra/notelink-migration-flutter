@@ -13,7 +13,7 @@ Aplicación: Notelink (`com.dannstone.notelink`)
 
 4. **Vista previa de enlaces.** Cuando la aplicación guarda un enlace, consulta esa página pública directamente desde tu teléfono (como lo haría un navegador) para mostrar su título, imagen y precio. Esa solicitud va de tu teléfono al sitio enlazado, no a nuestros servidores.
 
-5. **Cámara y escaneo de gastos.** La cámara solo se usa cuando abres la sección “Escanear gastos”. También puedes elegir una foto con el selector del sistema; la aplicación solo recibe la foto que elijas y no tiene acceso a tu galería. La foto se procesa en el propio dispositivo con el reconocimiento de texto sin conexión de Google ML Kit para leer los gastos; la imagen temporal se elimina y no se sube, comparte ni almacena en servidores.
+5. **Cámara y escaneo de gastos.** La cámara solo se usa cuando abres la sección “Escanear nota”. También puedes elegir una foto con el selector del sistema; la aplicación solo recibe la foto que elijas y no tiene acceso a tu galería. La foto se procesa en el propio dispositivo con el reconocimiento de texto sin conexión de Google ML Kit para leer el texto; la imagen temporal se elimina y no se sube, comparte ni almacena en servidores.
 
 6. **Dictado por voz.** Al tocar el micrófono se abre el reconocedor de voz de tu teléfono (por ejemplo, el de Google). La aplicación no pide permiso de micrófono ni graba audio: solo recibe el texto reconocido. El reconocimiento lo hace el servicio de voz de tu teléfono según su propia política.
 
@@ -39,7 +39,7 @@ Aplicación: Notelink (`com.dannstone.notelink`)
 
 4. **Link previews.** When the app saves a link, it fetches that public page directly from your phone (like a browser would) to show its title, image and price. That request goes from your phone to the linked website, not to our servers.
 
-5. **Camera and expense scanning.** The camera is used only when you open the “Scan expenses” section. You can also choose a photo with the system picker; the app only receives the photo you pick and has no access to your gallery. The photo is processed on-device with Google ML Kit's offline text recognition to read the expenses; the temporary image is deleted and is not uploaded, shared or stored on servers.
+5. **Camera and expense scanning.** The camera is used only when you open the “Scan note” section. You can also choose a photo with the system picker; the app only receives the photo you pick and has no access to your gallery. The photo is processed on-device with Google ML Kit's offline text recognition to read the text; the temporary image is deleted and is not uploaded, shared or stored on servers.
 
 6. **Voice dictation.** Tapping the microphone opens your phone's speech recognizer (for example, Google's). The app asks for no microphone permission and records no audio: it only receives the recognized text. Recognition is done by your phone's voice service under its own policy.
 

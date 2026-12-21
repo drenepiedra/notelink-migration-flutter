@@ -39,7 +39,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Gastos encontrados'), findsOneWidget);
+    expect(find.text('Nota escaneada'), findsOneWidget);
     expect(find.text(r'$12.500'), findsOneWidget);
     expect(find.text(r'$8.000'), findsOneWidget);
     final before = store.notes.length;

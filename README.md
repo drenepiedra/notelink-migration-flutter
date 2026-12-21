@@ -45,14 +45,13 @@ del proyecto original, no con la clave de depuración.
 - **Gastos en texto libre.** Cada línea se escribe como uno habla y se entiende:
   `almuerzo 12,50`, `renta 1.200`, `peluquería 10 mil`, `mercado 20 lucas`,
   `gasté veinte en gasolina`, `cine 2x10`, `cena 60 entre 3`, `internet 30 (mitad)`,
-  `gimnasio 30 x mes`, `pan 2 y leche 3`, `25 taxi`, `sueldo 2.000` (ingreso sin `+`),
+  `gimnasio 30 x mes`, `pan 2 y leche 3`, `200 arroz` (el número delante es el precio; `arroz 200 x 4` multiplica), `sueldo 2.000` (ingreso sin `+`),
   fechas como `ayer`, `el lunes`, `15/05` o `15 de mayo`. Coma o punto decimal se
   detectan solos (`12,50` y `12.50`; `1.200` y `1,200` son miles).
 - **Moneda y formato propios.** Ajustes → Moneda (automática según la región del
   teléfono) y Formato de números (1.234,56 o 1,234.56). Un `$` suelto es la moneda
   del usuario cuando es peso o dólar.
-- **Lo que entendió la app.** Cada gasto muestra su categoría (emoji) junto al monto;
-  al tocar el monto se ve monto, tipo, categoría y fecha, y se puede cambiar la
+- **Lo que entendió la app.** Al tocar el monto de una línea se ve monto, tipo, categoría y fecha, y se puede cambiar la
   categoría (la app recuerda la corrección). Las líneas con números que no se
   pudieron leer muestran un `?` con ejemplos.
 - **Categorías automáticas** por palabras (comida, mercado, transporte, hogar,
@@ -81,13 +80,13 @@ del proyecto original, no con la clave de depuración.
   de precio, fijados, filtro por plataforma, deslizar a la derecha para editar y a la
   izquierda para borrar, detalle de enlace y hoja “añadir a la nota” con impacto en
   Total/Balance (abre la nota para ver la línea agregada).
-- Escanear gastos (menú lateral): foto con la cámara o elegida de la galería de una
-  hoja con gastos escritos a mano o de un recibo. El OCR en el teléfono (ML Kit)
-  reconstruye las filas aunque descripción y monto queden en columnas, corrige
-  confusiones típicas (`O`→`0`, `l`→`1`), ignora NIT, IVA, cambio, etc., y muestra
-  la lista para revisar/editar antes de **crear una nota nueva** (con el título
-  escrito en la hoja) o agregarla a la nota actual. Si el recibo solo deja leer el
-  total, se usa el total.
+- Escanear nota (menú lateral): foto con la cámara o elegida de la galería de una
+  nota escrita a mano o de un recibo. El OCR en el teléfono (ML Kit) reconstruye
+  las filas aunque descripción y monto queden en columnas y corrige confusiones
+  típicas (`O`→`0`, `l`→`1`). En una nota a mano se copian **todas** las líneas
+  (la primera es el título); en un recibo solo los productos (o el total si no se
+  leen). Se revisa/edita la lista antes de **crear una nota nueva** o agregarla a
+  la nota actual.
 - Menú de línea al mantener pulsado: compartir, fijar, estadísticas, copiar línea/resultado,
   seleccionar y borrar. Selección múltiple.
 - Compartir como imagen: una nota entera (logo, título y líneas con sus valores) o una

@@ -196,7 +196,7 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
     final rows = lines.isEmpty ? recognized.text.split('\n') : groupOcrRows(lines);
     final scan = parseExpenseSheet(rows);
     if (!mounted) return;
-    if (scan.items.isEmpty) return _failed();
+    if (scan.isEmpty) return _failed();
     HapticFeedback.mediumImpact();
     setState(() => _busy = false);
     final saved = await showAppSheet<bool>(context, ScanReviewSheet(scan: scan));
@@ -673,14 +673,11 @@ class ScanReviewSheetState extends State<ScanReviewSheet> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      amounts[i] != null ? formatCurrency(amounts[i]!, null, store.showCents) : t.t('receipt.noAmount'),
-                      style: TextStyle(
-                        fontFamily: 'JetBrainsMono',
-                        fontSize: 13,
-                        color: amounts[i] == null ? colors.danger : colors.textSecondary,
+                    if (amounts[i] != null)
+                      Text(
+                        formatCurrency(amounts[i]!, null, store.showCents),
+                        style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 13, color: colors.textSecondary),
                       ),
-                    ),
                     const SizedBox(width: 8),
                   ],
                 ),

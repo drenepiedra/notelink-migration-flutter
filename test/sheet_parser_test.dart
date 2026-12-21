@@ -3,7 +3,7 @@ import 'package:notelink/core/calc_settings.dart';
 import 'package:notelink/core/sheet_parser.dart';
 
 List<String> texts(SheetScan s) => s.items.map((i) => i.text).toList();
-List<double> amounts(SheetScan s) => s.items.map((i) => i.amount).toList();
+List<double> amounts(SheetScan s) => [for (final i in s.items) if (i.amount != null) i.amount!];
 
 void main() {
   setUp(CalcSettings.reset);
@@ -63,8 +63,7 @@ void main() {
 
   test('receipt without readable items keeps the total', () {
     final scan = parseExpenseSheet(['TIENDAS D1', 'Calle 10', 'TOTAL', '\$ 45.900', 'GRACIAS']);
-    expect(scan.items.length, 1);
-    expect(scan.items.first.amount, 45900);
+    expect(amounts(scan), [45900]);
   });
 
   test('handwritten card payment is an expense', () {
@@ -75,5 +74,18 @@ void main() {
   test('cleanOcrRow', () {
     expect(cleanOcrRow('Luz ....... 85.5OO-'), 'Luz 85.500');
     expect(cleanOcrRow('Internet l20.000'), 'Internet 120.000');
+  });
+
+  test('a handwritten note without amounts is copied whole', () {
+    final scan = parseExpenseSheet([
+      'Lista del mercado',
+      'comprar pan',
+      '3 huevos',
+      'leche 4.500',
+      'llamar a mamá',
+    ]);
+    expect(scan.title, 'Lista del mercado');
+    expect(texts(scan), ['Comprar pan', '3 huevos', 'Leche 4.500', 'Llamar a mamá']);
+    expect(scan.items.map((i) => i.amount), [null, 3, 4500, null]);
   });
 }

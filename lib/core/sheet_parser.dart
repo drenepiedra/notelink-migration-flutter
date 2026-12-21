@@ -51,7 +51,9 @@ List<String> groupOcrRows(List<OcrLine> lines) {
 /// One expense found on the photo, ready to become a note line.
 class ScannedExpense {
   String text;
-  final double amount;
+
+  /// Null for a plain text line copied from a handwritten note.
+  final double? amount;
   final bool income;
   bool selected;
   ScannedExpense({required this.text, required this.amount, this.income = false, this.selected = true});
@@ -70,7 +72,9 @@ class SheetScan {
 
   const SheetScan({this.title, required this.items, this.writtenTotal, this.storeName});
 
-  double get itemsSum => items.fold(0.0, (sum, i) => sum + (i.income ? 0 : i.amount));
+  double get itemsSum => items.fold(0.0, (sum, i) => sum + (i.income ? 0 : (i.amount ?? 0)));
+
+  bool get isEmpty => title == null && items.isEmpty;
 }
 
 // Rows that are never an expense, on any photo.
@@ -162,8 +166,12 @@ String _prettyLabel(String raw) {
   return s[0].toUpperCase() + s.substring(1);
 }
 
-/// Reads the expenses written on a sheet or receipt. [rows] are the
-/// visual rows from [groupOcrRows] (or plain OCR lines).
+/// Reads a photo of a handwritten note or a receipt. [rows] are the visual
+/// rows from [groupOcrRows] (or plain OCR lines).
+///
+/// On a handwritten page every line is kept, in order, so the whole note is
+/// copied (lines with an amount are marked as expenses). On a printed
+/// receipt only the item lines are kept.
 SheetScan parseExpenseSheet(List<String> rows) {
   final cleaned = rows.map(cleanOcrRow).where((r) => r.isNotEmpty).toList();
   final printedReceipt = cleaned.any((r) => _receiptMarkerRe.hasMatch(_fold(r)));
@@ -171,12 +179,26 @@ SheetScan parseExpenseSheet(List<String> rows) {
   String? title;
   String? pendingLabel;
   double? writtenTotal;
-  var sawItem = false;
 
   void addItem(String text, double amount, {bool income = false}) {
     if (amount <= 0 || amount >= 1e9) return;
     items.add(ScannedExpense(text: text, amount: (amount * 100).round() / 100, income: income));
-    sawItem = true;
+  }
+
+  void addText(String text) {
+    if (title == null && items.isEmpty) {
+      title = text;
+      return;
+    }
+    // Receipts: headers, addresses and slogans are not part of the note.
+    if (printedReceipt) return;
+    items.add(ScannedExpense(text: _keepAsWritten(text), amount: null));
+  }
+
+  void flushPending() {
+    final label = pendingLabel;
+    pendingLabel = null;
+    if (label != null) addText(label);
   }
 
   var awaitingTotal = false;
@@ -184,10 +206,10 @@ SheetScan parseExpenseSheet(List<String> rows) {
     final folded = _fold(row);
     final hasDigit = RegExp(r'\d').hasMatch(row);
     if (_totalRe.hasMatch(folded)) {
+      flushPending();
       final amount = _lastAmount(row);
       if (amount != null) writtenTotal = amount.value;
       awaitingTotal = amount == null;
-      pendingLabel = null;
       continue;
     }
     if (awaitingTotal) {
@@ -201,45 +223,43 @@ SheetScan parseExpenseSheet(List<String> rows) {
       }
     }
     if (_noiseRe.hasMatch(folded) || (printedReceipt && _receiptNoiseRe.hasMatch(folded))) {
-      pendingLabel = null;
+      flushPending();
       continue;
     }
     if (!hasDigit) {
       if (!_hasLetters(row)) continue;
-      // A heading before the first expense, or a description whose amount
-      // landed on the next row.
-      if (pendingLabel != null && !sawItem && title == null) title = pendingLabel;
+      // Either plain text or a description whose amount is on the next row.
+      flushPending();
       pendingLabel = row;
       continue;
     }
-    // Dates or phone-like rows with no description ("15/12/2026", "300 123 4567").
-    if (!_hasLetters(row) && RegExp(r'^\s*[\d/:-]+(\s+[\d/:-]+)*\s*$').hasMatch(row) && !RegExp(r'^\s*[$€£]').hasMatch(row)) {
-      final amount = _lastAmount(row);
-      if (pendingLabel != null && amount != null && !row.contains('/') && !row.contains(':')) {
-        addItem('${_prettyLabel(pendingLabel)} ${formatAmountForLine(amount.value)}', amount.value,
-            income: isIncomeLine(pendingLabel));
-        pendingLabel = null;
-      }
-      continue;
-    }
     if (!_hasLetters(row)) {
-      // Only an amount: it belongs to the description on the row above.
       final amount = _lastAmount(row);
-      if (pendingLabel != null && amount != null) {
-        addItem('${_prettyLabel(pendingLabel)} ${formatAmountForLine(amount.value)}', amount.value,
-            income: isIncomeLine(pendingLabel));
+      final isDateOrTime = row.contains('/') || row.contains(':');
+      if (pendingLabel != null && amount != null && !isDateOrTime) {
+        // Only an amount: it belongs to the description on the row above.
+        addItem('${_prettyLabel(pendingLabel!)} ${formatAmountForLine(amount.value)}', amount.value,
+            income: isIncomeLine(pendingLabel!));
+        pendingLabel = null;
+      } else {
+        flushPending();
+        if (!printedReceipt) addText(row);
       }
-      pendingLabel = null;
       continue;
     }
-    if (pendingLabel != null && !sawItem && title == null) title = pendingLabel;
-    pendingLabel = null;
+    flushPending();
 
     // The note engine reads the row as written ("uber 8 mil ayer", "2x10").
     final analysis = analyzeLine(row, EvalContext());
     final income = isIncomeLine(row);
     if (analysis.kind == AmountKind.money && analysis.value != null && analysis.value! > 0) {
       addItem(_keepAsWritten(row), analysis.value!, income: income);
+      continue;
+    }
+    if (!printedReceipt) {
+      // Handwritten text with numbers that are not an amount ("3 huevos",
+      // "llamar el 15"): copy it as written.
+      addText(row);
       continue;
     }
     // Receipt rows like "1 LECHE ENTERA 1L 4.500": description + last amount.
@@ -250,27 +270,33 @@ SheetScan parseExpenseSheet(List<String> rows) {
     addItem('${income && !label.startsWith('+') ? '+' : ''}$label ${formatAmountForLine(amount.value)}', amount.value,
         income: income);
   }
-  if (pendingLabel != null && !sawItem && title == null) title = pendingLabel;
+  flushPending();
 
   String? storeName;
   // A printed total far above what was read means the items were not
   // legible (store name, address...): keep only the total.
-  final sum = items.fold(0.0, (a, i) => a + (i.income ? 0 : i.amount));
-  if (writtenTotal != null && items.isNotEmpty && sum < writtenTotal * 0.2) items.clear();
-  if (items.isEmpty) {
+  final sum = items.fold(0.0, (a, i) => a + (i.income ? 0 : (i.amount ?? 0)));
+  if (writtenTotal != null && sum < writtenTotal * 0.2) {
+    if (printedReceipt) {
+      items.removeWhere((i) => i.amount != null);
+    } else {
+      // Keep the words, drop the misread amounts.
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].amount != null) items[i] = ScannedExpense(text: items[i].text, amount: null);
+      }
+    }
+  }
+  if (items.every((i) => i.amount == null) && (printedReceipt || writtenTotal != null)) {
     // A printed receipt whose items could not be read: keep its total.
     final receipt = parseReceiptText(rows.join('\n'));
-    if (receipt != null) {
+    if (receipt != null && (printedReceipt || writtenTotal != null)) {
       storeName = receipt.label.trim().isEmpty ? null : receipt.label;
-      items.add(ScannedExpense(
-        text: receipt.lineText(storeName ?? 'Recibo'),
-        amount: receipt.total,
-      ));
+      items.add(ScannedExpense(text: receipt.lineText(storeName ?? 'Recibo'), amount: receipt.total));
       writtenTotal ??= receipt.total;
     }
   }
   return SheetScan(
-    title: title == null ? null : _prettyLabel(title),
+    title: title == null ? null : _keepAsWritten(title!),
     items: items,
     writtenTotal: writtenTotal,
     storeName: storeName,
