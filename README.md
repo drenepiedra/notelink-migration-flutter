@@ -10,17 +10,13 @@ Android 7.0+.
 
 ## APK/AAB para probar y publicar
 
-- `NoteLink-1.0.0.apk` (raíz) y `dist/NoteLink-1.0.0.apk` — release universal para
-  instalar en el móvil.
-- El bundle para Play (`NoteLink-1.0.0.aab` / `dist/NoteLink-1.0.0.aab`) se genera
-  localmente con `flutter build appbundle --release`; no se guarda en git por tamaño.
+Los APK y AAB ya no se guardan en el repositorio (pesaban más de 100 MB en el
+historial). Se generan en local con `flutter build apk --release` /
+`flutter build appbundle --release` y, si se quieren compartir, se suben como
+**GitHub Release**.
 
-Versión: `versionName 1.0.0` / `versionCode 61` (el `4` del proyecto React Native
-queda atrás; Play exige un código mayor que el último subido). Firmado con la
-**upload key** del proyecto original, no con la clave de depuración.
-
-Los antiguos `NoteLink-Free*.apk` eran una build de pruebas con paquete
-`com.dannstone.notelinkfree` y firma debug; ya no son la versión de distribución.
+Versión: `versionName 1.1.0` / `versionCode 62`. Firmado con la **upload key**
+del proyecto original, no con la clave de depuración.
 
 ## Publicar en Play Store
 
@@ -46,6 +42,34 @@ Los antiguos `NoteLink-Free*.apk` eran una build de pruebas con paquete
 
 ## Qué incluye
 
+- **Gastos en texto libre.** Cada línea se escribe como uno habla y se entiende:
+  `almuerzo 12,50`, `renta 1.200`, `peluquería 10 mil`, `mercado 20 lucas`,
+  `gasté veinte en gasolina`, `cine 2x10`, `cena 60 entre 3`, `internet 30 (mitad)`,
+  `gimnasio 30 x mes`, `pan 2 y leche 3`, `25 taxi`, `sueldo 2.000` (ingreso sin `+`),
+  fechas como `ayer`, `el lunes`, `15/05` o `15 de mayo`. Coma o punto decimal se
+  detectan solos (`12,50` y `12.50`; `1.200` y `1,200` son miles).
+- **Moneda y formato propios.** Ajustes → Moneda (automática según la región del
+  teléfono) y Formato de números (1.234,56 o 1,234.56). Un `$` suelto es la moneda
+  del usuario cuando es peso o dólar.
+- **Lo que entendió la app.** Cada gasto muestra su categoría (emoji) junto al monto;
+  al tocar el monto se ve monto, tipo, categoría y fecha, y se puede cambiar la
+  categoría (la app recuerda la corrección). Las líneas con números que no se
+  pudieron leer muestran un `?` con ejemplos.
+- **Categorías automáticas** por palabras (comida, mercado, transporte, hogar,
+  salud, ocio, compras, educación, deudas, mascotas) o con `#etiqueta`.
+- **Varios gastos en una línea:** `almuerzo 12 y taxi 8` + Enter se separa en dos
+  líneas (con deshacer).
+- **Resumen del mes** (menú lateral o acceso directo): gastado, ingresos, balance,
+  comparación con el mes anterior, totales por categoría, movimientos y
+  presupuesto mensual y por categoría con aviso al 80 % y al 100 %.
+- **Exportar CSV** (mes o todo) y **agregar las suscripciones del calendario** del
+  mes a una nota.
+- **Dictado por voz** (micrófono en la barra de teclas) con el reconocedor del
+  teléfono: no requiere permiso de micrófono.
+- **Accesos directos** al mantener pulsado el icono: Agregar gasto, Dictar gasto,
+  Resumen del mes.
+- No hay base de datos: las fechas de las líneas y los presupuestos viven en el mismo
+  JSON de siempre (SharedPreferences) y la categoría se calcula del texto.
 - Notas con calculadora por línea: operaciones, porcentajes, cantidades × precio,
   rangos, atajos `3k` / `1.5m`, separadores de miles, variables, monedas.
 - Líneas `Total` (con saldo inicial), ingresos `+`, what-if `?`, comentarios `//`,
@@ -57,10 +81,13 @@ Los antiguos `NoteLink-Free*.apk` eran una build de pruebas con paquete
   de precio, fijados, filtro por plataforma, deslizar a la derecha para editar y a la
   izquierda para borrar, detalle de enlace y hoja “añadir a la nota” con impacto en
   Total/Balance (abre la nota para ver la línea agregada).
-- Cámara: apartado “Escanear recibo” en el menú lateral. Muestra la cámara con un
-  recuadro guía, toma la foto, lee el recibo con OCR en el dispositivo (ML Kit), detecta
-  el total (TOTAL A PAGAR, GRAN TOTAL, etc.) y agrega la línea del gasto a la nota activa
-  (con opción de deshacer).
+- Escanear gastos (menú lateral): foto con la cámara o elegida de la galería de una
+  hoja con gastos escritos a mano o de un recibo. El OCR en el teléfono (ML Kit)
+  reconstruye las filas aunque descripción y monto queden en columnas, corrige
+  confusiones típicas (`O`→`0`, `l`→`1`), ignora NIT, IVA, cambio, etc., y muestra
+  la lista para revisar/editar antes de **crear una nota nueva** (con el título
+  escrito en la hoja) o agregarla a la nota actual. Si el recibo solo deja leer el
+  total, se usa el total.
 - Menú de línea al mantener pulsado: compartir, fijar, estadísticas, copiar línea/resultado,
   seleccionar y borrar. Selección múltiple.
 - Compartir como imagen: una nota entera (logo, título y líneas con sus valores) o una

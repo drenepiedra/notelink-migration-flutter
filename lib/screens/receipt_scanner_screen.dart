@@ -3,20 +3,24 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:provider/provider.dart';
 
 import '../core/evaluator.dart';
-import '../core/receipt_parser.dart';
+import '../core/amounts.dart';
+import '../core/sheet_parser.dart';
+import '../core/time_utils.dart';
+import '../core/models.dart';
 import '../core/store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 
-/// Camera screen with a centered receipt frame. Takes a photo, reads the
-/// receipt with on-device OCR, detects the total and adds it as a new line
-/// to the active note.
+/// Camera screen with a centered frame. Takes a photo (or picks one) of a
+/// sheet with handwritten expenses or a receipt, reads it with on-device
+/// OCR, finds every expense line and, after a review, puts them in a note.
 class ReceiptScannerScreen extends StatefulWidget {
   const ReceiptScannerScreen({super.key});
 
@@ -123,10 +127,7 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
 
   Future<void> _scanReceipt() async {
     final controller = _controller;
-    final recognizer = _recognizer;
-    if (_busy || controller == null || !controller.value.isInitialized || recognizer == null) return;
-    final store = context.read<AppStore>();
-    final t = store.strings;
+    if (_busy || controller == null || !controller.value.isInitialized) return;
     HapticFeedback.selectionClick();
     setState(() {
       _busy = true;
@@ -135,45 +136,9 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
     XFile? shot;
     try {
       shot = await controller.takePicture();
-      final input = InputImage.fromFilePath(shot.path);
-      final recognized = await recognizer.processImage(input);
-      final result = parseReceiptText(
-        recognized.text,
-        fallbackLabel: t.t('receipt.defaultLabel'),
-      );
-      if (!mounted) return;
-      if (result == null) {
-        HapticFeedback.vibrate();
-        setState(() {
-          _busy = false;
-          _message = t.t('receipt.noTotal');
-        });
-        return;
-      }
-      if (store.notes.isEmpty) store.createNote();
-      var noteId = store.activeNoteId;
-      if (store.noteById(noteId) == null) noteId = store.notes.last.id;
-      final lineText = result.lineText(t.t('receipt.defaultLabel'));
-      final lineId = store.insertTextLine(noteId, lineText);
-      if (lineId == null) {
-        setState(() {
-          _busy = false;
-          _message = t.t('receipt.noTotal');
-        });
-        return;
-      }
-      store.selectTab(noteId);
-      HapticFeedback.mediumImpact();
-      setState(() => _busy = false);
-      final noteName = store.noteById(noteId)?.name ?? t.t('note.untitled');
-      unawaited(_showResult(result, noteId: noteId, lineId: lineId, lineText: lineText, noteName: noteName));
+      await _readPhoto(shot.path);
     } catch (_) {
-      if (!mounted) return;
-      HapticFeedback.vibrate();
-      setState(() {
-        _busy = false;
-        _message = t.t('receipt.noTotal');
-      });
+      _failed();
     } finally {
       if (shot != null) {
         try {
@@ -186,126 +151,56 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
     }
   }
 
-  Future<void> _showResult(
-    ReceiptResult result, {
-    required String noteId,
-    required String lineId,
-    required String lineText,
-    required String noteName,
-  }) async {
+  /// Picks an existing photo through the system picker (no storage
+  /// permission needed).
+  Future<void> _pickPhoto() async {
+    if (_busy) return;
+    HapticFeedback.selectionClick();
+    try {
+      final file = await FilePicker.pickFile(type: FileType.image);
+      if (file == null || !mounted) return;
+      setState(() {
+        _busy = true;
+        _message = null;
+      });
+      await _readPhoto(file.xFile.path);
+    } catch (_) {
+      _failed();
+    }
+  }
+
+  void _failed() {
     if (!mounted) return;
-    final store = context.read<AppStore>();
-    final t = store.strings;
-    final colors = AppTheme.of(context).colors;
-    final navigator = Navigator.of(context);
-    await showAppSheet<void>(
-      context,
-      SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Center(child: SheetHandle()),
-              SheetHeader(
-                title: t.t('receipt.detected'),
-                subtitle: t.t('receipt.addedTo', {'note': noteName}),
-                closeLabel: t.t('common.close'),
-                onClose: () => Navigator.of(context).pop(),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      result.label.trim().isEmpty ? t.t('receipt.defaultLabel') : result.label,
-                      style: TextStyle(
-                        fontFamily: 'Manrope',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                        color: colors.text,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      formatCurrency(result.total, result.currencyCode, true),
-                      style: TextStyle(
-                        fontFamily: 'JetBrainsMono',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 26,
-                        color: colors.accent,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      t.t('receipt.lineAdded'),
-                      style: TextStyle(fontFamily: 'Manrope', fontSize: 12, color: colors.textSecondary),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      lineText,
-                      style: TextStyle(
-                        fontFamily: 'JetBrainsMono',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                        color: colors.text,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: PrimaryButton(
-                      label: t.t('receipt.undo'),
-                      secondary: true,
-                      onPressed: () {
-                        store.deleteLine(noteId, lineId);
-                        Navigator.of(context).pop();
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: PrimaryButton(
-                      label: t.t('receipt.done'),
-                      icon: Icons.check,
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        navigator.pop();
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(
-                  t.t('receipt.scanAnother'),
-                  style: TextStyle(
-                    fontFamily: 'Manrope',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    color: colors.textSecondary,
-                  ),
-                ),
-              ),
-            ],
+    HapticFeedback.vibrate();
+    setState(() {
+      _busy = false;
+      _message = context.read<AppStore>().strings.t('receipt.noTotal');
+    });
+  }
+
+  Future<void> _readPhoto(String path) async {
+    final recognizer = _recognizer;
+    if (recognizer == null) return _failed();
+    final recognized = await recognizer.processImage(InputImage.fromFilePath(path));
+    final lines = <OcrLine>[
+      for (final block in recognized.blocks)
+        for (final line in block.lines)
+          OcrLine(
+            line.text,
+            line.boundingBox.left,
+            line.boundingBox.top,
+            line.boundingBox.right,
+            line.boundingBox.bottom,
           ),
-        ),
-      ),
-    );
+    ];
+    final rows = lines.isEmpty ? recognized.text.split('\n') : groupOcrRows(lines);
+    final scan = parseExpenseSheet(rows);
+    if (!mounted) return;
+    if (scan.items.isEmpty) return _failed();
+    HapticFeedback.mediumImpact();
+    setState(() => _busy = false);
+    final saved = await showAppSheet<bool>(context, ScanReviewSheet(scan: scan));
+    if (saved == true && mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -407,35 +302,49 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Semantics(
-                        button: true,
-                        label: t.t('receipt.scan'),
-                        child: GestureDetector(
-                          onTap: _busy || !ready ? null : _scanReceipt,
-                          child: Container(
-                            width: 78,
-                            height: 78,
-                            padding: const EdgeInsets.all(5),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 3.5),
-                            ),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: ready && !_busy ? Colors.white : Colors.white54,
-                                shape: BoxShape.circle,
-                              ),
-                              alignment: Alignment.center,
-                              child: _busy
-                                  ? const SizedBox(
-                                      width: 30,
-                                      height: 30,
-                                      child: CircularProgressIndicator(strokeWidth: 3),
-                                    )
-                                  : null,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          SizedBox(
+                            width: 96,
+                            child: IconButton(
+                              tooltip: t.t('receipt.gallery'),
+                              onPressed: _busy ? null : _pickPhoto,
+                              icon: const Icon(Icons.photo_library_outlined, size: 28, color: Colors.white),
                             ),
                           ),
-                        ),
+                          Semantics(
+                            button: true,
+                            label: t.t('receipt.scan'),
+                            child: GestureDetector(
+                              onTap: _busy || !ready ? null : _scanReceipt,
+                              child: Container(
+                                width: 78,
+                                height: 78,
+                                padding: const EdgeInsets.all(5),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: Colors.white, width: 3.5),
+                                ),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: ready && !_busy ? Colors.white : Colors.white54,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: _busy
+                                      ? const SizedBox(
+                                          width: 30,
+                                          height: 30,
+                                          child: CircularProgressIndicator(strokeWidth: 3),
+                                        )
+                                      : null,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 96),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Text(
@@ -614,4 +523,208 @@ class _ReceiptFramePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ReceiptFramePainter oldDelegate) => oldDelegate.hint != hint;
+}
+
+
+/// Review of the expenses found on the photo before they become a note.
+class ScanReviewSheet extends StatefulWidget {
+  final SheetScan scan;
+  const ScanReviewSheet({super.key, required this.scan});
+
+  @override
+  State<ScanReviewSheet> createState() => ScanReviewSheetState();
+}
+
+class ScanReviewSheetState extends State<ScanReviewSheet> {
+  late final TextEditingController _title;
+  late final List<TextEditingController> _lines;
+  late final List<bool> _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    final store = context.read<AppStore>();
+    final t = store.strings;
+    final scan = widget.scan;
+    final fallback = t.t('receipt.defaultTitle', {
+      'date': dateLabel(DateTime.now().millisecondsSinceEpoch, store.language),
+    });
+    _title = TextEditingController(text: scan.title ?? scan.storeName ?? fallback);
+    _lines = [for (final item in scan.items) TextEditingController(text: item.text)];
+    _selected = [for (final item in scan.items) item.selected];
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    for (final c in _lines) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  List<String> _chosen() => [
+        for (var i = 0; i < _lines.length; i++)
+          if (_selected[i] && _lines[i].text.trim().isNotEmpty) _lines[i].text.trim(),
+      ];
+
+  void _create() {
+    final store = context.read<AppStore>();
+    final t = store.strings;
+    final chosen = _chosen();
+    if (chosen.isEmpty) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final name = _title.text.trim().isEmpty ? t.t('note.untitled') : _title.text.trim();
+    final lines = <NoteLine>[
+      NoteLine(id: uid('line'), kind: LineKind.text, text: name, createdAt: now),
+      for (final text in chosen) NoteLine(id: uid('line'), kind: LineKind.text, text: text, createdAt: now),
+      NoteLine(id: uid('line'), kind: LineKind.text, text: t.t('keys.total')),
+    ];
+    store.addNote(name: name, lines: lines);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(t.t('receipt.created', {'note': name, 'count': '${chosen.length}'}))),
+    );
+    Navigator.pop(context, true);
+  }
+
+  void _addToCurrent() {
+    final store = context.read<AppStore>();
+    final t = store.strings;
+    final chosen = _chosen();
+    final note = store.activeNote;
+    if (chosen.isEmpty || note == null) return;
+    for (final text in chosen) {
+      store.insertTextLine(note.id, text);
+    }
+    store.selectTab(note.id);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(t.t('receipt.added', {'note': note.name, 'count': '${chosen.length}'}))),
+    );
+    Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<AppStore>();
+    final t = store.strings;
+    final colors = AppTheme.of(context).colors;
+    final scan = widget.scan;
+    var sum = 0.0;
+    final amounts = <double?>[];
+    for (var i = 0; i < _lines.length; i++) {
+      final analysis = analyzeLine(_lines[i].text, EvalContext());
+      final value = analysis.kind == AmountKind.money ? analysis.value : null;
+      amounts.add(value);
+      if (_selected[i] && value != null && !isIncomeLine(_lines[i].text)) sum += value;
+    }
+    final current = store.activeNote;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.88),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Center(child: SheetHandle()),
+                  SheetHeader(
+                    title: t.t('receipt.reviewTitle'),
+                    subtitle: t.t('receipt.reviewSubtitle'),
+                    closeLabel: t.t('common.close'),
+                    onClose: () => Navigator.pop(context, false),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _title,
+                    style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w800, fontSize: 17, color: colors.text),
+                    decoration: InputDecoration(labelText: t.t('receipt.noteName'), isDense: true),
+                  ),
+                  const SizedBox(height: 6),
+                ],
+              ),
+            ),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                itemCount: _lines.length,
+                itemBuilder: (context, i) => Row(
+                  children: [
+                    Checkbox(
+                      value: _selected[i],
+                      onChanged: (v) => setState(() => _selected[i] = v ?? false),
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: _lines[i],
+                        onChanged: (_) => setState(() {}),
+                        style: TextStyle(
+                          fontFamily: 'Manrope',
+                          fontSize: 15,
+                          color: _selected[i] ? colors.text : colors.textSecondary,
+                          decoration: _selected[i] ? null : TextDecoration.lineThrough,
+                        ),
+                        decoration: const InputDecoration(isDense: true, border: InputBorder.none),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      amounts[i] != null ? formatCurrency(amounts[i]!, null, store.showCents) : t.t('receipt.noAmount'),
+                      style: TextStyle(
+                        fontFamily: 'JetBrainsMono',
+                        fontSize: 13,
+                        color: amounts[i] == null ? colors.danger : colors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (scan.writtenTotal != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        t.t('receipt.writtenTotal', {
+                          'total': formatCurrency(scan.writtenTotal!, null, store.showCents),
+                          'sum': formatCurrency(sum, null, store.showCents),
+                        }),
+                        style: TextStyle(
+                          fontFamily: 'Manrope',
+                          fontSize: 12,
+                          color: (sum - scan.writtenTotal!).abs() < 1 ? colors.textSecondary : colors.danger,
+                        ),
+                      ),
+                    ),
+                  PrimaryButton(
+                    label: t.t('receipt.createNote'),
+                    icon: Icons.note_add_outlined,
+                    onPressed: _chosen().isEmpty ? null : _create,
+                  ),
+                  if (current != null) ...[
+                    const SizedBox(height: 8),
+                    PrimaryButton(
+                      label: t.t('receipt.addToCurrent', {'note': current.name}),
+                      secondary: true,
+                      onPressed: _chosen().isEmpty ? null : _addToCurrent,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
