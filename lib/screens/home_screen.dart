@@ -1,3 +1,4 @@
+import 'package:quick_actions/quick_actions.dart';
 import 'summary_screen.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
@@ -56,10 +57,44 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _pages = PageController(initialPage: _indexFor(_store));
     _store.addListener(_onStoreChanged);
     _syncClipboardPolling();
+    _setUpQuickActions();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkClipboard();
       _clipboardFocusRetries();
     });
+  }
+
+  /// Long-press shortcuts on the app icon: "Add expense", "Dictate expense"
+  /// and "Monthly summary".
+  void _setUpQuickActions() {
+    if (_kFlutterTestMode || !Platform.isAndroid && !Platform.isIOS) return;
+    final actions = const QuickActions();
+    actions.initialize((type) {
+      if (!mounted) return;
+      switch (type) {
+        case 'add_expense':
+          _store.requestQuickAdd('type');
+        case 'voice_expense':
+          _store.requestQuickAdd('voice');
+        case 'summary':
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SummaryScreen()));
+      }
+    });
+    _updateQuickActionLabels();
+  }
+
+  String _quickActionsLanguage = '';
+
+  void _updateQuickActionLabels() {
+    if (_kFlutterTestMode || !Platform.isAndroid && !Platform.isIOS) return;
+    if (_quickActionsLanguage == _store.language) return;
+    _quickActionsLanguage = _store.language;
+    final t = _store.strings;
+    const QuickActions().setShortcutItems([
+      ShortcutItem(type: 'add_expense', localizedTitle: t.t('money.quickAdd')),
+      ShortcutItem(type: 'voice_expense', localizedTitle: t.t('money.voice')),
+      ShortcutItem(type: 'summary', localizedTitle: t.t('money.summary')),
+    ]).ignore();
   }
 
   @override
@@ -134,6 +169,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _onStoreChanged() {
+    _updateQuickActionLabels();
     final target = _indexFor(_store);
     if (_lastSelectedTab != _store.selectedTab) {
       _lastSelectedTab = _store.selectedTab;

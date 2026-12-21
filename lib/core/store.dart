@@ -898,6 +898,24 @@ class AppStore extends ChangeNotifier {
     return ids;
   }
 
+  /// Transient request (not saved) to open the active note on a new line,
+  /// from the "Add expense" shortcut. 'type' or 'voice'.
+  String? pendingQuickAdd;
+
+  void requestQuickAdd(String mode) {
+    pendingQuickAdd = mode;
+    if (selectedTab == 'clipboard' || noteById(selectedTab) == null) {
+      selectedTab = activeNote?.id ?? selectedTab;
+    }
+    notifyListeners();
+  }
+
+  String? takeQuickAdd() {
+    final mode = pendingQuickAdd;
+    pendingQuickAdd = null;
+    return mode;
+  }
+
   void setHasSeenOnboarding(bool value) {
     hasSeenOnboarding = value;
     _changed();

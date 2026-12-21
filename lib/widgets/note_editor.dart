@@ -13,6 +13,7 @@ import '../core/store.dart';
 import '../core/time_utils.dart';
 import '../screens/commands_screen.dart';
 import '../services/share_image.dart';
+import '../services/voice_input.dart';
 import '../theme/app_theme.dart';
 import 'common.dart';
 import 'expense_sheets.dart';
@@ -654,6 +655,70 @@ class NoteEditorState extends State<NoteEditor> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 1)));
   }
 
+  /// Empty line right after the last written one (before a trailing
+  /// Total), created when needed.
+  String? _newExpenseLineId() {
+    final store = context.read<AppStore>();
+    final note = store.noteById(widget.noteId);
+    if (note == null) return null;
+    final focused = _focusedLineId == null ? null : note.lines.where((l) => l.id == _focusedLineId).firstOrNull;
+    if (focused != null && focused.isText && focused.text.trim().isEmpty && note.lines.indexOf(focused) > 0) {
+      return focused.id;
+    }
+    var last = -1;
+    for (var i = note.lines.length - 1; i >= 0; i--) {
+      final l = note.lines[i];
+      if (l.kind == LineKind.link || l.text.trim().isNotEmpty) {
+        last = i;
+        break;
+      }
+    }
+    final lastLine = last >= 0 ? note.lines[last] : null;
+    final endsWithTotal = lastLine != null && lastLine.isText && isTotalLine(lastLine.text) && last > 1;
+    if (!endsWithTotal && last + 1 < note.lines.length && last + 1 > 0) {
+      final next = note.lines[last + 1];
+      if (next.isText && next.text.isEmpty && !next.pinned) return next.id;
+    }
+    return store.insertTextLine(widget.noteId, '');
+  }
+
+  void focusNewExpenseLine() {
+    final id = _newExpenseLineId();
+    if (id != null) _focusLineLater(id);
+  }
+
+  Future<void> dictateExpense() async {
+    final store = context.read<AppStore>();
+    final t = store.strings;
+    String? text;
+    try {
+      text = await VoiceInput.listen(language: store.language, prompt: t.t('money.voiceListening'));
+    } on VoiceUnavailable {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t.t('money.voiceUnavailable'))));
+      }
+      return;
+    } catch (_) {
+      return;
+    }
+    if (!mounted || text == null) return;
+    final id = _newExpenseLineId();
+    if (id == null) return;
+    final note = store.noteById(widget.noteId);
+    final line = note?.lines.where((l) => l.id == id).firstOrNull;
+    if (line == null) return;
+    _setLineTextImmediately(line, text);
+    final parts = splitExpenseLine(text);
+    if (parts != null) {
+      final ids = store.splitLine(widget.noteId, id, parts);
+      if (ids.length > 1) {
+        _controllers[id]?.text = parts.first;
+        _showSplitUndo(id, text, ids);
+      }
+    }
+    checkBudgetAlerts(context);
+  }
+
   void _setLineTextImmediately(NoteLine line, String text) {
     final controller = _controllers[line.id];
     if (controller != null) {
@@ -688,6 +753,17 @@ class NoteEditorState extends State<NoteEditor> {
     final linksById = {for (final link in store.links) link.id: link};
     final calc = computeNote(note, linksById);
     final hidden = hiddenLineIds(note.lines);
+    if (store.pendingQuickAdd != null && store.selectedTab == widget.noteId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final mode = context.read<AppStore>().takeQuickAdd();
+        if (mode == 'voice') {
+          dictateExpense();
+        } else if (mode != null) {
+          focusNewExpenseLine();
+        }
+      });
+    }
     final lastLine = note.lines.isNotEmpty ? note.lines.last : null;
     final lastEmpty = lastLine != null && lastLine.isText && lastLine.text.isEmpty;
     final spare = (9 - note.lines.length).clamp(0, 1000);
@@ -1054,6 +1130,7 @@ class NoteEditorState extends State<NoteEditor> {
     final keys = QuickKeys(
       modern: modern,
       onInsert: _insertAtCursor,
+      onVoice: widget.selectionMode ? null : dictateExpense,
       onHelp: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CommandsScreen())),
     );
 
@@ -1561,8 +1638,9 @@ class SummaryBar extends StatelessWidget {
 class QuickKeys extends StatelessWidget {
   final ValueChanged<String> onInsert;
   final VoidCallback? onHelp;
+  final VoidCallback? onVoice;
   final bool modern;
-  const QuickKeys({super.key, required this.onInsert, this.onHelp, this.modern = false});
+  const QuickKeys({super.key, required this.onInsert, this.onHelp, this.onVoice, this.modern = false});
 
   static const keys = ['+', '−', '×', '÷', '/', '%', '(', ')', '?'];
 
@@ -1600,6 +1678,29 @@ class QuickKeys extends StatelessWidget {
                       fontSize: ['%', '(', ')', '/', '?'].contains(key) ? 17 : 20,
                       color: colors.text,
                     ),
+                  ),
+                ),
+              ),
+            ),
+          if (onVoice != null)
+            SizedBox(
+              width: 40,
+              child: InkWell(
+                canRequestFocus: false,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onVoice!();
+                },
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  margin: modern ? const EdgeInsets.only(left: 3) : EdgeInsets.zero,
+                  alignment: Alignment.center,
+                  decoration: modern
+                      ? BoxDecoration(color: colors.card, borderRadius: BorderRadius.circular(12))
+                      : null,
+                  child: Tooltip(
+                    message: t.t('money.voice'),
+                    child: Icon(Icons.mic_none, size: 20, color: colors.accent),
                   ),
                 ),
               ),

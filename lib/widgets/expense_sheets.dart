@@ -120,9 +120,10 @@ class _LineInsightSheet extends StatelessWidget {
               row(
                 t.t('money.category'),
                 '${category.emoji}  ${category.name(store.language)}',
-                trailing: TextButton(
+                trailing: IconButton(
+                  tooltip: t.t('money.changeCategory'),
+                  icon: Icon(Icons.edit_outlined, size: 19, color: colors.accent),
                   onPressed: () => _pickCategory(context, store, line.text),
-                  child: Text(t.t('money.changeCategory')),
                 ),
               ),
             if (value != null)
