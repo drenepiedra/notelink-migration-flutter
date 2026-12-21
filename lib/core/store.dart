@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'calc_settings.dart';
+import 'currency.dart';
 import 'i18n.dart';
 import 'models.dart';
 
@@ -40,6 +42,26 @@ class AppStore extends ChangeNotifier {
   String colorTheme = 'auto';
   bool hasSeenOnboarding = false;
   bool hasHydrated = false;
+
+  /// 'auto' (from the phone's region) or a currency code such as 'COP'.
+  String currency = 'auto';
+
+  /// 'auto' (from the phone's region), 'comma' (1.234,56) or 'dot' (1,234.56).
+  String numberFormat = 'auto';
+
+  /// Monthly spending limit for all notes, and per category id.
+  double? monthlyBudget;
+  Map<String, double> categoryBudgets = {};
+
+  /// Category corrections made by the user: keyword → category id.
+  Map<String, String> categoryOverrides = {};
+
+  /// Budget alerts already shown, as 'yyyy-mm:scope:level', so each one
+  /// appears once a month.
+  Set<String> shownBudgetAlerts = {};
+
+  String? _localeCurrency;
+  bool? _localeDecimalComma;
 
   Timer? _saveTimer;
   SharedPreferences? _prefs;
@@ -91,13 +113,47 @@ class AppStore extends ChangeNotifier {
         folderId: folderId,
       );
 
+  /// Currency code in use (the user's choice or the phone's region).
+  String get effectiveCurrency {
+    if (currency != 'auto' && currencies.containsKey(currency)) return currency;
+    return _localeCurrency ?? 'USD';
+  }
+
+  /// Currency that "automatic" resolves to on this phone.
+  String get effectiveCurrencyAuto => _localeCurrency ?? 'USD';
+
+  bool get effectiveDecimalComma {
+    if (numberFormat == 'comma') return true;
+    if (numberFormat == 'dot') return false;
+    return _localeDecimalComma ?? false;
+  }
+
+  void _detectLocaleFormats() {
+    try {
+      final locale = Intl.canonicalizedLocale(Platform.localeName.split('.').first);
+      final code = NumberFormat.simpleCurrency(locale: locale).currencyName;
+      if (code != null && currencies.containsKey(code)) _localeCurrency = code;
+      _localeDecimalComma = NumberFormat.decimalPattern(locale).symbols.DECIMAL_SEP == ',';
+    } catch (_) {
+      // Unknown locale: keep USD / 1,234.56.
+    }
+  }
+
+  void _applyCalcSettings() {
+    CalcSettings.defaultCurrency = effectiveCurrency;
+    CalcSettings.decimalComma = effectiveDecimalComma;
+    CalcSettings.language = language;
+  }
+
   Future<void> load() async {
     language = Platform.localeName.toLowerCase().startsWith('es') ? 'es' : 'en';
     Intl.defaultLocale = language;
+    _detectLocaleFormats();
     _prefs = await SharedPreferences.getInstance();
     final raw = _prefs!.getString(_prefsKey);
     if (raw == null || raw.trim().isEmpty) {
       _seed();
+      _applyCalcSettings();
       hasHydrated = true;
       notifyListeners();
       await _persistNow();
@@ -111,6 +167,7 @@ class AppStore extends ChangeNotifier {
     }
     if (notes.isEmpty) _seed();
     _normalizeState();
+    _applyCalcSettings();
     hasHydrated = true;
     notifyListeners();
   }
@@ -162,6 +219,7 @@ class AppStore extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   void _changed() {
+    _applyCalcSettings();
     notifyListeners();
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 250), _persistNow);
@@ -203,6 +261,12 @@ class AppStore extends ChangeNotifier {
         'appearance': appearance,
         'colorTheme': colorTheme,
         'hasSeenOnboarding': hasSeenOnboarding,
+        'currency': currency,
+        'numberFormat': numberFormat,
+        if (monthlyBudget != null) 'monthlyBudget': monthlyBudget,
+        'categoryBudgets': categoryBudgets,
+        'categoryOverrides': categoryOverrides,
+        'shownBudgetAlerts': shownBudgetAlerts.toList(),
       };
 
   void _fromJson(Map<String, dynamic> data) {
@@ -254,7 +318,32 @@ class AppStore extends ChangeNotifier {
       }
     }
     hasSeenOnboarding = data['hasSeenOnboarding'] == true;
+    final loadedCurrency = (data['currency'] ?? 'auto').toString().toUpperCase();
+    currency = currencies.containsKey(loadedCurrency) ? loadedCurrency : 'auto';
+    final loadedFormat = (data['numberFormat'] ?? 'auto').toString();
+    numberFormat = ['auto', 'comma', 'dot'].contains(loadedFormat) ? loadedFormat : 'auto';
+    monthlyBudget = (data['monthlyBudget'] as num?)?.toDouble();
+    categoryBudgets = _doubleMap(data['categoryBudgets']);
+    categoryOverrides = {
+      if (data['categoryOverrides'] is Map)
+        for (final e in (data['categoryOverrides'] as Map).entries) e.key.toString(): e.value.toString(),
+    };
+    shownBudgetAlerts = {
+      if (data['shownBudgetAlerts'] is List)
+        for (final e in data['shownBudgetAlerts'] as List) e.toString(),
+    };
     Intl.defaultLocale = language;
+  }
+
+  static Map<String, double> _doubleMap(dynamic raw) {
+    final out = <String, double>{};
+    if (raw is Map) {
+      for (final e in raw.entries) {
+        final v = e.value;
+        if (v is num && v > 0) out[e.key.toString()] = v.toDouble();
+      }
+    }
+    return out;
   }
 
   /// Replaces all user data from a validated backup snapshot (original app
@@ -348,6 +437,9 @@ class AppStore extends ChangeNotifier {
     if (target == null) return;
     if (target.kind == LineKind.text && target.pinned) return;
     target.text = text;
+    if (target.createdAt == null && text.trim().isNotEmpty) {
+      target.createdAt = DateTime.now().millisecondsSinceEpoch;
+    }
     if (note.lines.isNotEmpty && note.lines.first.id == lineId) {
       note.name = text.trim().isEmpty ? untitled : text.trim();
     }
@@ -358,7 +450,12 @@ class AppStore extends ChangeNotifier {
     final note = noteById(noteId);
     if (note == null) return null;
     final index = note.lines.indexWhere((l) => l.id == lineId);
-    final newLine = NoteLine(id: uid('line'), kind: LineKind.text, text: text);
+    final newLine = NoteLine(
+      id: uid('line'),
+      kind: LineKind.text,
+      text: text,
+      createdAt: text.trim().isEmpty ? null : DateTime.now().millisecondsSinceEpoch,
+    );
     note.lines.insert(index + 1, newLine);
     _changed();
     return newLine.id;
@@ -416,7 +513,12 @@ class AppStore extends ChangeNotifier {
   bool insertLinkLine(String noteId, String linkId) {
     final note = noteById(noteId);
     if (note == null) return false;
-    final newLine = NoteLine(id: uid('line'), kind: LineKind.link, linkId: linkId);
+    final newLine = NoteLine(
+      id: uid('line'),
+      kind: LineKind.link,
+      linkId: linkId,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    );
     final lastWritten = _findLastWrittenIndex(note.lines);
     var insertAt = lastWritten + 1 < 1 ? 1 : lastWritten + 1;
     if (lastWritten >= 0) {
@@ -445,7 +547,12 @@ class AppStore extends ChangeNotifier {
   String? insertTextLine(String noteId, String text) {
     final note = noteById(noteId);
     if (note == null) return null;
-    final newLine = NoteLine(id: uid('line'), kind: LineKind.text, text: text);
+    final newLine = NoteLine(
+      id: uid('line'),
+      kind: LineKind.text,
+      text: text,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    );
     final lastWritten = _findLastWrittenIndex(note.lines);
     var insertAt = lastWritten + 1;
     if (lastWritten >= 0) {
@@ -723,6 +830,90 @@ class AppStore extends ChangeNotifier {
       darkMode = false;
     }
     _changed();
+  }
+
+  void setCurrency(String value) {
+    final code = value.toUpperCase();
+    currency = currencies.containsKey(code) ? code : 'auto';
+    _changed();
+  }
+
+  void setNumberFormat(String value) {
+    numberFormat = ['auto', 'comma', 'dot'].contains(value) ? value : 'auto';
+    _changed();
+  }
+
+  void setMonthlyBudget(double? value) {
+    monthlyBudget = value != null && value > 0 ? value : null;
+    shownBudgetAlerts.removeWhere((k) => k.contains(':all:'));
+    _changed();
+  }
+
+  void setCategoryBudget(String categoryId, double? value) {
+    if (value == null || value <= 0) {
+      categoryBudgets.remove(categoryId);
+    } else {
+      categoryBudgets[categoryId] = value;
+    }
+    shownBudgetAlerts.removeWhere((k) => k.contains(':$categoryId:'));
+    _changed();
+  }
+
+  void setCategoryOverride(String keyword, String categoryId) {
+    final key = keyword.trim().toLowerCase();
+    if (key.isEmpty) return;
+    categoryOverrides[key] = categoryId;
+    _changed();
+  }
+
+  /// Records a budget alert; returns false when it was already shown.
+  bool markBudgetAlert(String key) {
+    if (shownBudgetAlerts.contains(key)) return false;
+    shownBudgetAlerts.add(key);
+    if (shownBudgetAlerts.length > 200) {
+      shownBudgetAlerts = shownBudgetAlerts.skip(shownBudgetAlerts.length - 200).toSet();
+    }
+    _changed();
+    return true;
+  }
+
+  /// Replaces one line with several (used to split "almuerzo 12 y taxi 8").
+  List<String> splitLine(String noteId, String lineId, List<String> parts) {
+    final note = noteById(noteId);
+    if (note == null || parts.length < 2) return const [];
+    final index = note.lines.indexWhere((l) => l.id == lineId);
+    if (index < 1) return const [];
+    final original = note.lines[index];
+    final created = original.createdAt ?? DateTime.now().millisecondsSinceEpoch;
+    original.text = parts.first;
+    original.createdAt = created;
+    final ids = <String>[original.id];
+    var at = index + 1;
+    for (final part in parts.skip(1)) {
+      final line = NoteLine(id: uid('line'), kind: LineKind.text, text: part, createdAt: created);
+      note.lines.insert(at++, line);
+      ids.add(line.id);
+    }
+    _changed();
+    return ids;
+  }
+
+  /// Transient request (not saved) to open the active note on a new line,
+  /// from the "Add expense" shortcut. 'type' or 'voice'.
+  String? pendingQuickAdd;
+
+  void requestQuickAdd(String mode) {
+    pendingQuickAdd = mode;
+    if (selectedTab == 'clipboard' || noteById(selectedTab) == null) {
+      selectedTab = activeNote?.id ?? selectedTab;
+    }
+    notifyListeners();
+  }
+
+  String? takeQuickAdd() {
+    final mode = pendingQuickAdd;
+    pendingQuickAdd = null;
+    return mode;
   }
 
   void setHasSeenOnboarding(bool value) {

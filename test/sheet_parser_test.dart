@@ -1,0 +1,91 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notelink/core/calc_settings.dart';
+import 'package:notelink/core/sheet_parser.dart';
+
+List<String> texts(SheetScan s) => s.items.map((i) => i.text).toList();
+List<double> amounts(SheetScan s) => [for (final i in s.items) if (i.amount != null) i.amount!];
+
+void main() {
+  setUp(CalcSettings.reset);
+
+  test('handwritten list with a heading', () {
+    final scan = parseExpenseSheet([
+      'Gastos semana',
+      'almuerzo 12.500',
+      'uber 8 mil',
+      'mercado 45.300',
+      'farmacia 23,50',
+      'sueldo 1.200.000',
+      'Total 89.323,50',
+    ]);
+    expect(scan.title, 'Gastos semana');
+    expect(amounts(scan), [12500, 8000, 45300, 23.5, 1200000]);
+    expect(scan.items.last.income, isTrue);
+    expect(scan.writtenTotal, 89323.5);
+    expect(texts(scan).first, 'Almuerzo 12.500');
+  });
+
+  test('two columns joined into rows', () {
+    final rows = groupOcrRows(const [
+      OcrLine('Taxi', 10, 100, 60, 120),
+      OcrLine('8.000', 200, 102, 260, 121),
+      OcrLine('Cine 2x10', 10, 140, 90, 160),
+      OcrLine('Pan', 10, 180, 40, 200),
+      OcrLine('3.500', 200, 181, 250, 199),
+    ]);
+    expect(rows, ['Taxi 8.000', 'Cine 2x10', 'Pan 3.500']);
+    final scan = parseExpenseSheet(rows);
+    expect(amounts(scan), [8000, 20, 3500]);
+  });
+
+  test('amount on the next row and OCR slips', () {
+    final scan = parseExpenseSheet(['Arriendo', '1.2OO.OOO', 'Luz ....... 85.5OO-', 'Internet l20.000']);
+    expect(amounts(scan), [1200000, 85500, 120000]);
+    expect(texts(scan).first, 'Arriendo 1200000');
+  });
+
+  test('printed receipt keeps items and skips payment rows', () {
+    final scan = parseExpenseSheet([
+      'EXITO',
+      'NIT 890.900.608-9',
+      'LECHE 4.500',
+      '2 ARROZ 3.200',
+      'SUBTOTAL 7.700',
+      'IVA 0',
+      'TOTAL A PAGAR \$7.700',
+      'EFECTIVO \$10.000',
+      'CAMBIO \$2.300',
+    ]);
+    expect(amounts(scan), [4500, 3200]);
+    expect(scan.writtenTotal, 7700);
+    expect(scan.itemsSum, 7700);
+  });
+
+  test('receipt without readable items keeps the total', () {
+    final scan = parseExpenseSheet(['TIENDAS D1', 'Calle 10', 'TOTAL', '\$ 45.900', 'GRACIAS']);
+    expect(amounts(scan), [45900]);
+  });
+
+  test('handwritten card payment is an expense', () {
+    final scan = parseExpenseSheet(['tarjeta de crédito 200.000', 'gasolina 50 mil']);
+    expect(amounts(scan), [200000, 50000]);
+  });
+
+  test('cleanOcrRow', () {
+    expect(cleanOcrRow('Luz ....... 85.5OO-'), 'Luz 85.500');
+    expect(cleanOcrRow('Internet l20.000'), 'Internet 120.000');
+  });
+
+  test('a handwritten note without amounts is copied whole', () {
+    final scan = parseExpenseSheet([
+      'Lista del mercado',
+      'comprar pan',
+      '3 huevos',
+      'leche 4.500',
+      'llamar a mamá',
+    ]);
+    expect(scan.title, 'Lista del mercado');
+    expect(texts(scan), ['Comprar pan', '3 huevos', 'Leche 4.500', 'Llamar a mamá']);
+    expect(scan.items.map((i) => i.amount), [null, 3, 4500, null]);
+  });
+}

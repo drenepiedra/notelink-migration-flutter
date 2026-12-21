@@ -46,7 +46,10 @@ final List<String> _aliasesDesc = _unitByAlias.keys.toList()
 
 const String _letter = r'A-Za-z\u00c0-\u024f';
 final String _unitAlt = _aliasesDesc.map(RegExp.escape).join('|');
-final RegExp _unitRe = RegExp('(?:^|[^$_letter])($_unitAlt)(?![$_letter])', caseSensitive: false);
+// A unit only counts right after a number ("3 kg", "2lb"), so everyday
+// words that are also unit names ("pie de manzana", "u", "mi") stay text.
+final RegExp _unitRe = RegExp('[0-9]\\s*($_unitAlt)(?![$_letter])', caseSensitive: false);
+final RegExp _priceAfterRe = RegExp(r'^\s*(?:a|at|@|cada|c\/u|por|x|×|\*)\s*[$€£]?\s*[0-9]', caseSensitive: false);
 const String _separator = r'(?:a|at|@|cada|c\/u|por|x|×|\*)';
 final RegExp _quantityUnitRe = RegExp(
   '([0-9][0-9.,]*)\\s*($_unitAlt)(?![$_letter])\\s*(?:$_separator\\s*)?(.+)',
@@ -62,10 +65,18 @@ UnitInfo? resolveUnit(String? code) {
 
 String? detectUnit(String text) {
   if (text.isEmpty) return null;
-  final match = _unitRe.firstMatch(text);
-  if (match == null) return null;
-  return _unitByAlias[match.group(1)!.toLowerCase()]?.code;
+  for (final match in _unitRe.allMatches(text)) {
+    final alias = match.group(1)!.toLowerCase();
+    // "1m" / "2.5m" is a million unless a price follows ("2m a 5").
+    if (alias == 'm' && !_priceAfterRe.hasMatch(text.substring(match.end))) continue;
+    final code = _unitByAlias[alias]?.code;
+    if (code != null) return code;
+  }
+  return null;
 }
+
+/// True when [word] is one of the unit names ("kg", "libras").
+bool isUnitWord(String word) => _unitByAlias.containsKey(word.toLowerCase());
 
 bool hasUnit(String text) => detectUnit(text) != null;
 

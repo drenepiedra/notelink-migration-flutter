@@ -49,3 +49,8 @@ app.*.map.json
 
 # App bundles are built locally (kept out of git because of their size)
 *.aab
+
+# Builds: publish APK/AAB files as GitHub Releases, not in the repository.
+*.apk
+*.aab
+**/.cxx/
