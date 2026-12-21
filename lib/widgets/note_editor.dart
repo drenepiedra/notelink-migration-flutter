@@ -846,7 +846,6 @@ class NoteEditorState extends State<NoteEditor> {
         );
         final comment = isCommentLine(line.text);
         final locked = line.pinned;
-        final category = lineCategory(store, calc, line, itemIndex);
         final notUnderstood = lineNotUnderstood(calc, line, itemIndex);
 
         return KeyedSubtree(
@@ -1049,15 +1048,6 @@ class NoteEditorState extends State<NoteEditor> {
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          if (category != null)
-                                            Padding(
-                                              padding: const EdgeInsets.only(right: 5),
-                                              child: Text(
-                                                category.emoji,
-                                                semanticsLabel: category.name(store.language),
-                                                style: const TextStyle(fontSize: 13),
-                                              ),
-                                            ),
                                           Text(
                                             display.value!,
                                             maxLines: 1,

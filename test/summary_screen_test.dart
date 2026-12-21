@@ -49,8 +49,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(r'$12.500'), findsOneWidget);
     expect(find.text(r'$8.000'), findsOneWidget);
-    expect(find.text('🍽️'), findsOneWidget);
-    expect(find.text('🚕'), findsOneWidget);
+    expect(find.text('🍽️'), findsNothing);
+    expect(find.text('🚕'), findsNothing);
 
     await tester.tap(find.text(r'$8.000'));
     await tester.pumpAndSettle();

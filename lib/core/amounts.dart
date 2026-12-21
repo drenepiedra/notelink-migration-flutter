@@ -1,4 +1,3 @@
-import 'categories.dart';
 import 'currency.dart';
 import 'evaluator.dart';
 import 'units.dart';
@@ -144,8 +143,9 @@ LineAnalysis analyzeLine(String text, EvalContext ctx) {
   final rest = match.group(2)!;
   if (RegExp(r'^(?:de|of)\b', caseSensitive: false).hasMatch(rest)) return null;
   if (RegExp(r'[+\-*/×]').hasMatch(rest) || RegExp(r'\d').hasMatch(rest)) return null;
-  // "25 taxi", "40 gasolina": a known expense word makes it money.
-  if (hasExpenseKeyword(rest) && detectUnit(text) == null) return null;
+  // "200 arroz", "25 taxi": a leading number is the price. Only a unit
+  // ("3 kg arroz") keeps it as a quantity.
+  if (detectUnit(text) == null) return null;
   final quantity = _toNumber(match.group(1));
   if (quantity == null) return null;
   return (quantity: quantity, unit: detectUnit(text));

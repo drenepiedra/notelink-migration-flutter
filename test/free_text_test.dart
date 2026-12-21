@@ -89,11 +89,11 @@ void main() {
   });
 
   group('leading number', () {
-    test('service words are money, goods are quantities', () {
+    test('a leading number is the price', () {
       expect(money('25 taxi'), 25);
-      expect(money('40 gasolina'), 40);
-      expect(analyzeLine('50 pan', EvalContext()).kind, AmountKind.quantity);
-      expect(analyzeLine('3 empanadas', EvalContext()).kind, AmountKind.quantity);
+      expect(money('200 arroz'), 200);
+      expect(money('50 pan'), 50);
+      expect(analyzeLine('3 kg arroz', EvalContext()).kind, AmountKind.quantity);
     });
   });
 
