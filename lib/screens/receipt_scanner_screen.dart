@@ -14,7 +14,9 @@ import '../core/amounts.dart';
 import '../core/sheet_parser.dart';
 import '../core/time_utils.dart';
 import '../core/models.dart';
+import '../core/platform.dart';
 import '../core/store.dart';
+import '../services/desktop_bridge.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 
@@ -40,6 +42,8 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
   @override
   void initState() {
     super.initState();
+    // The computer apps read photos from disk with the system's OCR.
+    if (isDesktop) return;
     _recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     unawaited(_initCamera());
   }
@@ -164,21 +168,24 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
         _message = null;
       });
       await _readPhoto(file.xFile.path);
+    } on PlatformException catch (e) {
+      _failed(e.code == 'unavailable' ? 'receipt.noOcr' : 'receipt.noTotal');
     } catch (_) {
       _failed();
     }
   }
 
-  void _failed() {
+  void _failed([String key = 'receipt.noTotal']) {
     if (!mounted) return;
     HapticFeedback.vibrate();
     setState(() {
       _busy = false;
-      _message = context.read<AppStore>().strings.t('receipt.noTotal');
+      _message = context.read<AppStore>().strings.t(key);
     });
   }
 
   Future<void> _readPhoto(String path) async {
+    if (isDesktop) return _reviewLines(await DesktopBridge.recognizeText(path));
     final recognizer = _recognizer;
     if (recognizer == null) return _failed();
     final recognized = await recognizer.processImage(InputImage.fromFilePath(path));
@@ -193,7 +200,11 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
             line.boundingBox.bottom,
           ),
     ];
-    final rows = lines.isEmpty ? recognized.text.split('\n') : groupOcrRows(lines);
+    await _reviewLines(lines, fallback: recognized.text);
+  }
+
+  Future<void> _reviewLines(List<OcrLine> lines, {String fallback = ''}) async {
+    final rows = lines.isEmpty ? fallback.split('\n') : groupOcrRows(lines);
     final scan = parseExpenseSheet(rows);
     if (!mounted) return;
     if (scan.isEmpty) return _failed();
@@ -207,6 +218,7 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
   Widget build(BuildContext context) {
     final store = context.watch<AppStore>();
     final t = store.strings;
+    if (isDesktop) return _buildDesktop(context, store);
     final controller = _controller;
     final ready = !_initializing && _errorKey == null && controller != null && controller.value.isInitialized;
     return Scaffold(
@@ -434,6 +446,61 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  /// Computers have no phone-like camera: pick the photo from disk.
+  Widget _buildDesktop(BuildContext context, AppStore store) {
+    final t = store.strings;
+    final colors = AppTheme.of(context).colors;
+    return Scaffold(
+      backgroundColor: colors.bg,
+      appBar: AppBar(
+        leading: IconButton(
+          icon: Icon(Icons.chevron_left, size: 24, color: colors.text),
+          tooltip: t.t('a11y.back'),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        titleSpacing: 0,
+        title: Text(
+          t.t('receipt.title'),
+          style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w800, fontSize: 20, color: colors.text),
+        ),
+        backgroundColor: colors.bg,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 48),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.document_scanner_outlined, size: 44, color: colors.accent),
+                const SizedBox(height: 16),
+                Text(
+                  _message ?? t.t('receipt.desktopHint'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Manrope',
+                    fontSize: 14,
+                    height: 1.4,
+                    color: _message == null ? colors.textSecondary : colors.danger,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                PrimaryButton(
+                  label: t.t(_busy ? 'receipt.scanning' : 'receipt.gallery'),
+                  icon: Icons.photo_library_outlined,
+                  onPressed: _busy ? null : _pickPhoto,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

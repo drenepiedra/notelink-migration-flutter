@@ -7,6 +7,7 @@ import '../core/models.dart';
 import '../core/note_calc.dart';
 import '../core/store.dart';
 import '../theme/app_theme.dart';
+import 'desktop_page.dart';
 import '../widgets/common.dart';
 import '../widgets/link_sheets.dart';
 import '../widgets/note_editor.dart';
@@ -258,6 +259,7 @@ class _CardsViewState extends State<CardsView> {
             }
           },
           onLongPress: () => _toggleSelected(note.id),
+          onSecondaryTap: () => _toggleSelected(note.id),
           borderRadius: BorderRadius.circular(14),
           child: Container(
             padding: const EdgeInsets.all(14),
@@ -488,9 +490,7 @@ class _CardsViewState extends State<CardsView> {
     final store = context.read<AppStore>();
     store.selectTab(noteId);
     await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => _CardEditorScreen(noteId: noteId),
-      ),
+      appRoute(_CardEditorScreen(noteId: noteId)),
     );
   }
 }

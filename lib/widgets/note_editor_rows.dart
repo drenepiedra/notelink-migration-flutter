@@ -72,6 +72,7 @@ class _Gutter extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: onLongPress,
+      onSecondaryTap: onLongPress,
       child: content,
     );
   }
@@ -157,6 +158,7 @@ class LinkLineRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       onLongPress: onLongPress,
+      onSecondaryTap: onLongPress,
       child: Container(
         alignment: Alignment.center,
         decoration: BoxDecoration(

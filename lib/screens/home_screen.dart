@@ -3,6 +3,7 @@ import 'summary_screen.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -10,12 +11,14 @@ import 'package:provider/provider.dart';
 import '../core/evaluator.dart';
 import '../core/models.dart';
 import '../core/note_calc.dart';
+import '../core/platform.dart';
 import '../core/store.dart';
 import '../services/link_metadata.dart';
 import '../theme/app_theme.dart';
 import '../widgets/cards_view.dart';
 import '../widgets/clipboard_view.dart';
 import '../widgets/common.dart';
+import '../widgets/desktop_page.dart';
 import '../widgets/link_sheets.dart';
 import '../widgets/note_editor.dart';
 import '../widgets/settings_sheet.dart';
@@ -45,6 +48,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Set<String>? _selectedLines;
   bool _clipBusy = false;
   bool _priceOpen = false;
+  bool _sidebarOpen = true;
   String? _lastClipboard;
   Timer? _clipboardRetry;
   Timer? _clipboardPoll;
@@ -59,6 +63,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _store.addListener(_onStoreChanged);
     _syncClipboardPolling();
     _setUpQuickActions();
+    if (isDesktop) HardwareKeyboard.instance.addHandler(_onKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkClipboard();
       _clipboardFocusRetries();
@@ -78,7 +83,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         case 'voice_expense':
           _store.requestQuickAdd('voice');
         case 'summary':
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SummaryScreen()));
+          Navigator.of(context).push(appRoute(const SummaryScreen()));
       }
     });
     _updateQuickActionLabels();
@@ -103,6 +108,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _clipboardRetry?.cancel();
     _clipboardPoll?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _store.removeListener(_onStoreChanged);
     _pages.dispose();
     super.dispose();
@@ -213,10 +219,71 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// The drawer is a menu, not a form: opening it must always dismiss the
   /// keyboard so it does not cover the options.
   void _openDrawer() {
+    if (_isWide) {
+      setState(() => _sidebarOpen = !_sidebarOpen);
+      return;
+    }
     FocusScope.of(context).unfocus();
     FocusManager.instance.primaryFocus?.unfocus();
     SystemChannels.textInput.invokeMethod<void>('TextInput.hide').ignore();
     _scaffoldKey.currentState?.openDrawer();
+  }
+
+  /// Big computer windows show the menu as a fixed side panel.
+  bool get _isWide => isDesktop && MediaQuery.sizeOf(context).width >= 860;
+
+  void _closeDrawer() {
+    if (_scaffoldKey.currentState?.isDrawerOpen ?? false) Navigator.pop(context);
+  }
+
+  Widget _withSidebar(Widget? sidebar, Widget content) => Row(
+        children: [
+          ?sidebar,
+          Expanded(child: content),
+        ],
+      );
+
+  /// Keyboard shortcuts of the computer app. A global handler is used because
+  /// they must work even when no line has the focus.
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent || !mounted) return false;
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return false;
+    final keyboard = HardwareKeyboard.instance;
+    final key = event.logicalKey;
+    if (keyboard.isControlPressed && key == LogicalKeyboardKey.tab) {
+      final tabs = _tabsFor(_store);
+      final step = keyboard.isShiftPressed ? -1 : 1;
+      _selectTab(tabs[(_indexFor(_store) + step) % tabs.length]);
+      return true;
+    }
+    // AltGr arrives as Ctrl+Alt on Windows: it types symbols, not shortcuts.
+    if (keyboard.isAltPressed || keyboard.isShiftPressed) return false;
+    if (!(Platform.isMacOS ? keyboard.isMetaPressed : keyboard.isControlPressed)) return false;
+    void open(Widget screen) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      Navigator.of(context).push(appRoute(screen));
+    }
+
+    if (key == LogicalKeyboardKey.keyN) {
+      _store.createNote();
+    } else if (key == LogicalKeyboardKey.keyE) {
+      _store.requestQuickAdd('type');
+    } else if (key == LogicalKeyboardKey.keyD) {
+      _store.requestQuickAdd('voice');
+    } else if (key == LogicalKeyboardKey.keyF) {
+      open(const SearchScreen());
+    } else if (key == LogicalKeyboardKey.keyR) {
+      open(const SummaryScreen());
+    } else if (key == LogicalKeyboardKey.keyB) {
+      _openDrawer();
+    } else if (key == LogicalKeyboardKey.keyW) {
+      if (_store.selectedTab != 'clipboard') _store.deleteNote(_store.selectedTab);
+    } else if (key == LogicalKeyboardKey.comma) {
+      showSettingsSheet(context);
+    } else {
+      return false;
+    }
+    return true;
   }
 
   Future<void> _checkClipboard() async {
@@ -341,6 +408,55 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       });
     }
 
+    final wide = _isWide;
+    final drawer = _AppDrawer(
+        docked: wide,
+        onNewNote: () {
+          _closeDrawer();
+          store.createNote();
+        },
+        onSelectNote: (id) {
+          _closeDrawer();
+          _selectTab(id);
+        },
+        onOpenHistory: () {
+          _closeDrawer();
+          Navigator.of(context).push(appRoute(const HistoryScreen()));
+        },
+        onOpenDebts: () {
+          _closeDrawer();
+          Navigator.of(context).push(appRoute(const DebtsScreen()));
+        },
+        onOpenCalendar: () {
+          _closeDrawer();
+          Navigator.of(context).push(appRoute(const CalendarScreen()));
+        },
+        onOpenSummary: () {
+          _closeDrawer();
+          Navigator.of(context).push(appRoute(const SummaryScreen()));
+        },
+        onOpenReceiptScanner: () {
+          _closeDrawer();
+          Navigator.of(context).push(appRoute(const ReceiptScannerScreen()));
+        },
+        onOpenCommands: () {
+          _closeDrawer();
+          Navigator.of(context).push(appRoute(const CommandsScreen()));
+        },
+        onOpenBackup: () {
+          _closeDrawer();
+          Future.delayed(const Duration(milliseconds: 250), () {
+            if (mounted && context.mounted) showBackupSheet(context);
+          });
+        },
+        onOpenLegal: () {
+          _closeDrawer();
+          Future.delayed(const Duration(milliseconds: 250), () {
+            if (mounted && context.mounted) showLegalSheet(context);
+          });
+        },
+      );
+
     final scaffold = Scaffold(
       key: _scaffoldKey,
       onDrawerChanged: (isOpened) {
@@ -350,59 +466,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
       },
       backgroundColor: theme.modern && !store.isCards ? colors.proBg : colors.bg,
-      drawer: _AppDrawer(
-        onNewNote: () {
-          Navigator.pop(context);
-          store.createNote();
-        },
-        onSelectNote: (id) {
-          Navigator.pop(context);
-          _selectTab(id);
-        },
-        onOpenHistory: () {
-          Navigator.pop(context);
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HistoryScreen()));
-        },
-        onOpenDebts: () {
-          Navigator.pop(context);
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DebtsScreen()));
-        },
-        onOpenCalendar: () {
-          Navigator.pop(context);
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CalendarScreen()));
-        },
-        onOpenSummary: () {
-          Navigator.pop(context);
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SummaryScreen()));
-        },
-        onOpenReceiptScanner: () {
-          Navigator.pop(context);
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ReceiptScannerScreen()));
-        },
-        onOpenCommands: () {
-          Navigator.pop(context);
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CommandsScreen()));
-        },
-        onOpenBackup: () {
-          Navigator.pop(context);
-          Future.delayed(const Duration(milliseconds: 250), () {
-            if (mounted && context.mounted) showBackupSheet(context);
-          });
-        },
-        onOpenLegal: () {
-          Navigator.pop(context);
-          Future.delayed(const Duration(milliseconds: 250), () {
-            if (mounted && context.mounted) showLegalSheet(context);
-          });
-        },
-      ),
+      drawer: wide ? null : drawer,
       body: SafeArea(
-        child: store.isCards
+        child: _withSidebar(wide && _sidebarOpen ? drawer : null, store.isCards
             ? CardsView(
                 onMenu: _openDrawer,
                 onSearch: () {
                   FocusManager.instance.primaryFocus?.unfocus();
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SearchScreen()));
+                  Navigator.of(context).push(appRoute(const SearchScreen()));
                 },
                 onSettings: () {
                   FocusManager.instance.primaryFocus?.unfocus();
@@ -422,7 +493,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       onMenu: _openDrawer,
                       onSearch: () {
                         FocusManager.instance.primaryFocus?.unfocus();
-                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SearchScreen()));
+                        Navigator.of(context).push(appRoute(const SearchScreen()));
                       },
                       onSettings: () {
                         FocusManager.instance.primaryFocus?.unfocus();
@@ -437,7 +508,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     onMenu: _openDrawer,
                     onSearch: () {
                       FocusManager.instance.primaryFocus?.unfocus();
-                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SearchScreen()));
+                      Navigator.of(context).push(appRoute(const SearchScreen()));
                     },
                     onSettings: () {
                       FocusManager.instance.primaryFocus?.unfocus();
@@ -494,7 +565,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
                 ],
-              ),
+              )),
       ),
     );
     return PopScope(
@@ -713,7 +784,9 @@ class _NoteTabsState extends State<_NoteTabs> {
               icon: Icons.content_paste,
             ),
           Expanded(
-            child: SingleChildScrollView(
+            child: _WheelScroll(
+              controller: _scroll,
+              child: SingleChildScrollView(
               controller: _scroll,
               scrollDirection: Axis.horizontal,
               child: Row(
@@ -742,7 +815,7 @@ class _NoteTabsState extends State<_NoteTabs> {
                   ),
                 ],
               ),
-            ),
+            )),
           ),
           if (widget.onSearch != null) action(Icons.search, widget.onSearch, widget.searchLabel, left: true),
           if (widget.onSettings != null) action(Icons.more_horiz, widget.onSettings, widget.settingsLabel, left: true),
@@ -800,7 +873,9 @@ class _NoteTabsState extends State<_NoteTabs> {
             ),
           ),
           Expanded(
-            child: SingleChildScrollView(
+            child: _WheelScroll(
+              controller: _scroll,
+              child: SingleChildScrollView(
               controller: _scroll,
               scrollDirection: Axis.horizontal,
               child: Row(
@@ -862,7 +937,7 @@ class _NoteTabsState extends State<_NoteTabs> {
                   ),
                 ],
               ),
-            ),
+            )),
           ),
         ],
       ),
@@ -870,7 +945,28 @@ class _NoteTabsState extends State<_NoteTabs> {
   }
 }
 
+/// Lets the mouse wheel move the row of tabs sideways.
+class _WheelScroll extends StatelessWidget {
+  final ScrollController controller;
+  final Widget child;
+  const _WheelScroll({required this.controller, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        onPointerSignal: (event) {
+          if (event is! PointerScrollEvent || !controller.hasClients) return;
+          if (event.scrollDelta.dy == 0 || HardwareKeyboard.instance.isShiftPressed) return;
+          final position = controller.position;
+          controller.jumpTo(
+            (position.pixels + event.scrollDelta.dy).clamp(position.minScrollExtent, position.maxScrollExtent),
+          );
+        },
+        child: child,
+      );
+}
+
 class _AppDrawer extends StatefulWidget {
+  final bool docked;
   final VoidCallback onNewNote;
   final ValueChanged<String> onSelectNote;
   final VoidCallback onOpenHistory;
@@ -882,6 +978,7 @@ class _AppDrawer extends StatefulWidget {
   final VoidCallback onOpenBackup;
   final VoidCallback onOpenLegal;
   const _AppDrawer({
+    this.docked = false,
     required this.onNewNote,
     required this.onSelectNote,
     required this.onOpenHistory,
@@ -1053,113 +1150,122 @@ class _AppDrawerState extends State<_AppDrawer> {
       ),
     );
 
+    final content = SafeArea(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+            child: Row(
+              children: [
+                const AppMark(size: 30),
+                const SizedBox(width: 10),
+                Expanded(child: Text(
+                  t.t('app.name'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w800, fontSize: 18, color: colors.text),
+                  )),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: 16),
+              children: [
+                section(t.t('drawer.notes')),
+                ...visibleNotes.map(noteRow),
+                if (store.notes.length > 4)
+                  InkWell(
+                    onTap: () => setState(() => _expanded = !_expanded),
+                    child: Container(
+                      height: 36,
+                      padding: const EdgeInsets.symmetric(horizontal: 46),
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        _expanded ? t.t('drawer.seeLess') : t.t('drawer.seeMore'),
+                        style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w600, fontSize: 13, color: colors.textSecondary),
+                      ),
+                    ),
+                  ),
+                InkWell(
+                  onTap: widget.onNewNote,
+                  child: Container(
+                    height: 42,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Row(
+                      children: [
+                        Icon(Icons.add, size: 17, color: colors.accent),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(
+                          t.t('tab.newNote'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontFamily: 'JetBrainsMono', fontWeight: FontWeight.w700, fontSize: 14, color: colors.accent),
+                          )),
+                      ],
+                    ),
+                  ),
+                ),
+                section(t.t('drawer.finance')),
+                _DrawerRow(icon: Icons.pie_chart_outline, label: t.t('money.summary'), onTap: widget.onOpenSummary, first: true),
+                _DrawerRow(icon: Icons.document_scanner_outlined, label: t.t('receipt.title'), onTap: widget.onOpenReceiptScanner),
+                _DrawerRow(icon: Icons.payments_outlined, label: t.t('debts.title'), onTap: widget.onOpenDebts),
+                _DrawerRow(icon: Icons.calendar_month_outlined, label: t.t('calendar.title'), onTap: widget.onOpenCalendar),
+                _DrawerRow(icon: Icons.history, label: t.t('history.title'), onTap: widget.onOpenHistory),
+                section(t.t('drawer.theme')),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(child: swatch('auto', t.t('settings.proThemeAuto'), lightColors.bg, darkColors.bg)),
+                      Expanded(child: swatch('lila', t.t('settings.themeLila'), lightColors.bg, lightColors.accent)),
+                      Expanded(child: swatch('noche', t.t('settings.themeNoche'), darkColors.bg, darkColors.accent)),
+                      Expanded(child: swatch('ambar', t.t('settings.themeAmbar'), amberColors.bg, amberColors.accent)),
+                      Expanded(child: swatch('classic', t.t('settings.themeClassic'), classicColors.bg, classicColors.accent)),
+                    ],
+                  ),
+                ),
+                section(t.t('drawer.preferences')),
+                if (!store.isModern)
+                  _DrawerRow(
+                    icon: Icons.link,
+                    label: t.t('clipboard.save'),
+                    first: true,
+                    onTap: () => store.setSaveLinksEnabled(!store.saveLinksEnabled),
+                    trailing: Switch.adaptive(value: store.saveLinksEnabled, onChanged: store.setSaveLinksEnabled),
+                  ),
+                _DrawerRow(
+                  icon: Icons.translate,
+                  label: t.t('more.language'),
+                  first: store.isModern,
+                  onTap: () => store.setLanguage(store.language == 'es' ? 'en' : 'es'),
+                  trailing: languageToggle,
+                ),
+                _DrawerRow(icon: Icons.tag, label: t.t('commands.title'), onTap: widget.onOpenCommands),
+                _DrawerRow(icon: Icons.download_outlined, label: t.t('backup.title'), onTap: widget.onOpenBackup),
+                _DrawerRow(icon: Icons.info_outline, label: t.t('drawer.legal'), onTap: widget.onOpenLegal),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (widget.docked) {
+      return Container(
+        width: 290,
+        decoration: BoxDecoration(border: Border(right: BorderSide(color: colors.divider))),
+        child: Material(color: colors.bg, child: content),
+      );
+    }
     return Drawer(
       width: width > 330 ? 330 : width,
       backgroundColor: colors.bg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.horizontal(right: Radius.circular(20)),
       ),
-      child: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
-              child: Row(
-                children: [
-                  const AppMark(size: 30),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(
-                    t.t('app.name'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w800, fontSize: 18, color: colors.text),
-                    )),
-                ],
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.only(bottom: 16),
-                children: [
-                  section(t.t('drawer.notes')),
-                  ...visibleNotes.map(noteRow),
-                  if (store.notes.length > 4)
-                    InkWell(
-                      onTap: () => setState(() => _expanded = !_expanded),
-                      child: Container(
-                        height: 36,
-                        padding: const EdgeInsets.symmetric(horizontal: 46),
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          _expanded ? t.t('drawer.seeLess') : t.t('drawer.seeMore'),
-                          style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w600, fontSize: 13, color: colors.textSecondary),
-                        ),
-                      ),
-                    ),
-                  InkWell(
-                    onTap: widget.onNewNote,
-                    child: Container(
-                      height: 42,
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Row(
-                        children: [
-                          Icon(Icons.add, size: 17, color: colors.accent),
-                          const SizedBox(width: 10),
-                          Expanded(child: Text(
-                            t.t('tab.newNote'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontFamily: 'JetBrainsMono', fontWeight: FontWeight.w700, fontSize: 14, color: colors.accent),
-                            )),
-                        ],
-                      ),
-                    ),
-                  ),
-                  section(t.t('drawer.finance')),
-                  _DrawerRow(icon: Icons.pie_chart_outline, label: t.t('money.summary'), onTap: widget.onOpenSummary, first: true),
-                  _DrawerRow(icon: Icons.document_scanner_outlined, label: t.t('receipt.title'), onTap: widget.onOpenReceiptScanner),
-                  _DrawerRow(icon: Icons.payments_outlined, label: t.t('debts.title'), onTap: widget.onOpenDebts),
-                  _DrawerRow(icon: Icons.calendar_month_outlined, label: t.t('calendar.title'), onTap: widget.onOpenCalendar),
-                  _DrawerRow(icon: Icons.history, label: t.t('history.title'), onTap: widget.onOpenHistory),
-                  section(t.t('drawer.theme')),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(child: swatch('auto', t.t('settings.proThemeAuto'), lightColors.bg, darkColors.bg)),
-                        Expanded(child: swatch('lila', t.t('settings.themeLila'), lightColors.bg, lightColors.accent)),
-                        Expanded(child: swatch('noche', t.t('settings.themeNoche'), darkColors.bg, darkColors.accent)),
-                        Expanded(child: swatch('ambar', t.t('settings.themeAmbar'), amberColors.bg, amberColors.accent)),
-                        Expanded(child: swatch('classic', t.t('settings.themeClassic'), classicColors.bg, classicColors.accent)),
-                      ],
-                    ),
-                  ),
-                  section(t.t('drawer.preferences')),
-                  if (!store.isModern)
-                    _DrawerRow(
-                      icon: Icons.link,
-                      label: t.t('clipboard.save'),
-                      first: true,
-                      onTap: () => store.setSaveLinksEnabled(!store.saveLinksEnabled),
-                      trailing: Switch.adaptive(value: store.saveLinksEnabled, onChanged: store.setSaveLinksEnabled),
-                    ),
-                  _DrawerRow(
-                    icon: Icons.translate,
-                    label: t.t('more.language'),
-                    first: store.isModern,
-                    onTap: () => store.setLanguage(store.language == 'es' ? 'en' : 'es'),
-                    trailing: languageToggle,
-                  ),
-                  _DrawerRow(icon: Icons.tag, label: t.t('commands.title'), onTap: widget.onOpenCommands),
-                  _DrawerRow(icon: Icons.download_outlined, label: t.t('backup.title'), onTap: widget.onOpenBackup),
-                  _DrawerRow(icon: Icons.info_outline, label: t.t('drawer.legal'), onTap: widget.onOpenLegal),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+      child: content,
     );
   }
 }

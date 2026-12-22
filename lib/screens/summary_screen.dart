@@ -3,13 +3,13 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../core/expense_summary.dart';
 import '../core/evaluator.dart';
 import '../core/models.dart';
 import '../core/store.dart';
 import '../core/time_utils.dart';
+import '../services/save_file.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/expense_sheets.dart';
@@ -67,10 +67,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
     }
     final csv = expensesToCsv(items, store.language);
     final bytes = Uint8List.fromList(utf8.encode(csv));
-    final file = XFile.fromData(bytes, mimeType: 'text/csv', name: name);
-    await SharePlus.instance.share(
-      ShareParams(files: [file], fileNameOverrides: [name], subject: name, title: name),
-    );
+    await deliverFile(bytes, name: name, mimeType: 'text/csv');
   }
 
   void _addSubscriptions(AppStore store) {
