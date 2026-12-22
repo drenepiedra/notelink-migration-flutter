@@ -22,7 +22,8 @@ del proyecto original, no con la clave de depuración.
 
 Es la misma app y el mismo código, en `windows/` y `macos/`. Cada una se compila
 en su propio sistema; el flujo **Desktop** de GitHub Actions compila las dos y deja
-los instaladores (`.exe` y `.dmg`) en la sección *Artifacts* de cada ejecución.
+los instaladores (`.exe` y `.dmg`) en la sección *Artifacts* de cada ejecución y en un
+borrador de *Releases*, que solo ve el dueño del repositorio hasta publicarlo.
 Requiere Windows 10 (1809) o posterior, o macOS 12 o posterior.
 
 - En Windows también se puede compilar en local (Visual Studio con «Desarrollo para

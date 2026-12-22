@@ -147,3 +147,33 @@ jobs:
         with:
           name: picture-mac
           path: build/macos.png
+
+  # Leaves the installers in a draft release, which only the owners of the
+  # repository can see until someone publishes it.
+  draft:
+    needs: [windows, macos]
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - name: Update the draft
+        run: |
+          name=$(basename files/*-windows.exe -windows.exe)
+          tag="desktop-v${name#NoteLink-}"
+          state=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$state" = false ]; then
+            echo "$tag is already published: raise the version to make a new draft."
+            exit 0
+          fi
+          if [ "$state" = none ]; then
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "NoteLink ${name#NoteLink-} para Windows y Mac" --notes "Instaladores de escritorio."
+          fi
+          find files -type f -print0 | xargs -0 gh release upload "$tag" --clobber
