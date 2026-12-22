@@ -71,7 +71,7 @@ void main() {
     Navigator.of(tester.element(find.text('Add to note'))).pop();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.more_vert).first);
+    await tester.tap(find.byIcon(Icons.more_horiz).first);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('Settings'), findsOneWidget);

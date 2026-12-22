@@ -852,30 +852,18 @@ class NoteEditorState extends State<NoteEditor> {
           key: _rowKey(line.id),
           child: Container(
             decoration: BoxDecoration(
-              color: total && !modern
-                  ? colors.totalTint
-                  : selected
+              color: selected
                       ? colors.accentSoft
                       : focused
                           ? colors.activeRow
                           : comment
                               ? colors.surface
                               : Colors.transparent,
-              border: modern
-                  ? null
-                  : Border(bottom: BorderSide(color: colors.divider, width: 1)),
             ),
             child: Column(
               children: [
                 Stack(
                   children: [
-                    if (!modern)
-                      Positioned(
-                        left: 39,
-                        top: 0,
-                        bottom: 0,
-                        child: Container(width: 1, color: colors.divider),
-                      ),
                     if (comment)
                       Positioned(
                         left: 0,
@@ -913,13 +901,6 @@ class NoteEditorState extends State<NoteEditor> {
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                if (total && !modern)
-                                  Container(
-                                    width: 8,
-                                    height: 8,
-                                    margin: const EdgeInsets.only(right: 8),
-                                    decoration: BoxDecoration(color: colors.totalDot, shape: BoxShape.circle),
-                                  ),
                                 if (section)
                                   InkResponse(
                                     onTap: () {
@@ -966,14 +947,14 @@ class NoteEditorState extends State<NoteEditor> {
                                         },
                                         onTapOutside: (_) => FocusScope.of(context).unfocus(),
                                         style: TextStyle(
-                                          fontFamily: 'Manrope',
+                                          fontFamily: modern ? 'Manrope' : 'JetBrainsMono',
                                           fontWeight: itemIndex == 0
-                                              ? FontWeight.w800
+                                              ? (modern ? FontWeight.w800 : FontWeight.w700)
                                               : total || totalRef || section
                                                   ? FontWeight.w700
-                                                  : FontWeight.w500,
-                                          fontSize: itemIndex == 0 ? (modern ? 27 : 20) : 16,
-                                          height: itemIndex == 0 ? 1.22 : 1.3,
+                                                  : (modern ? FontWeight.w500 : FontWeight.w400),
+                                          fontSize: itemIndex == 0 ? (modern ? 27 : 15.5) : (modern ? 16 : 14.5),
+                                          height: itemIndex == 0 && modern ? 1.22 : 1.3,
                                           fontStyle: comment ? FontStyle.italic : FontStyle.normal,
                                           color: comment
                                               ? colors.textSecondary
@@ -989,14 +970,14 @@ class NoteEditorState extends State<NoteEditor> {
                                           isDense: true,
                                           border: InputBorder.none,
                                           contentPadding: EdgeInsets.symmetric(
-                                            vertical: itemIndex == 0 ? 8 : 10,
+                                            vertical: modern ? (itemIndex == 0 ? 8 : 10) : 9,
                                           ),
                                           hintText: itemIndex == 0 ? t.t('note.titlePlaceholder') : null,
                                           hintStyle: TextStyle(
-                                            fontFamily: 'Manrope',
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: modern ? 27 : 20,
-                                            height: 1.22,
+                                            fontFamily: modern ? 'Manrope' : 'JetBrainsMono',
+                                            fontWeight: modern ? FontWeight.w800 : FontWeight.w700,
+                                            fontSize: modern ? 27 : 15.5,
+                                            height: modern ? 1.22 : 1.3,
                                             color: colors.textSecondary.withValues(alpha: 0.55),
                                           ),
                                         ),
@@ -1045,21 +1026,36 @@ class NoteEditorState extends State<NoteEditor> {
                                         : () => showLineInsightSheet(context, noteId: widget.noteId, lineId: line.id),
                                     child: Padding(
                                       padding: const EdgeInsets.only(left: 8),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            display.value!,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontFamily: 'JetBrainsMono',
-                                              fontWeight: total || totalRef ? FontWeight.w700 : FontWeight.w500,
-                                              fontSize: 15,
-                                              color: resultColor,
+                                      // Very long amounts shrink instead of pushing the text out.
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.55),
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Container(
+                                            padding: total && !modern
+                                                ? const EdgeInsets.symmetric(horizontal: 7, vertical: 2)
+                                                : EdgeInsets.zero,
+                                            decoration: total && !modern
+                                                ? BoxDecoration(
+                                                    color: colors.accent.withValues(alpha: theme.dark ? 0.16 : 0.11),
+                                                    borderRadius: BorderRadius.circular(6),
+                                                  )
+                                                : null,
+                                            child: Text(
+                                              display.value!,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontFamily: 'JetBrainsMono',
+                                                fontWeight: total || totalRef
+                                                    ? FontWeight.w700
+                                                    : (modern ? FontWeight.w500 : FontWeight.w400),
+                                                fontSize: modern ? 15 : 14.5,
+                                                color: total && !modern && !negativeTotal ? colors.accent : resultColor,
+                                              ),
                                             ),
                                           ),
-                                        ],
+                                        ),
                                       ),
                                     ),
                                   )
