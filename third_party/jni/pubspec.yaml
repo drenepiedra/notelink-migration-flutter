@@ -43,10 +43,8 @@ dev_dependencies:
 flutter:
   plugin:
     platforms:
-      linux:
-        ffiPlugin: true
-      windows:
-        ffiPlugin: true
+      # linux/windows removed: only Android code uses jni, and building it on
+      # desktop would require a JDK.
       android:
         ffiPlugin: true
         package: com.github.dart_lang.jni

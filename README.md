@@ -18,6 +18,24 @@ historial). Se generan en local con `flutter build apk --release` /
 Versión: `versionName 1.2.0` / `versionCode 63`. Firmado con la **upload key**
 del proyecto original, no con la clave de depuración.
 
+## App de escritorio (Windows y Mac)
+
+Es la misma app y el mismo código, en `windows/` y `macos/`. Cada una se compila
+en su propio sistema; el flujo **Desktop** de GitHub Actions compila las dos y deja
+los instaladores (`.exe` y `.dmg`) en la sección *Artifacts* de cada ejecución.
+Requiere Windows 10 (1809) o posterior, o macOS 12 o posterior.
+
+- En Windows también se puede compilar en local (Visual Studio con «Desarrollo para
+  el escritorio con C++»): `flutter build windows --release` y luego
+  `iscc /DAppVersion=1.2.0 windows\installer\notelink.iss` (Inno Setup 6).
+- Diferencias con el teléfono: el menú queda fijo a la izquierda en ventanas anchas,
+  hay atajos de teclado (Comandos → Atajos de teclado), el escáner lee una foto del
+  disco con el OCR del sistema, el dictado es el del sistema (Win + H / Dictado de
+  macOS) y la copia de seguridad y el CSV se guardan con «Guardar como».
+- Las notas no se sincronizan con el teléfono: se pasan con la copia de seguridad.
+- Los instaladores no llevan firma comercial, así que Windows y macOS avisan la
+  primera vez que se abren.
+
 ## Publicar en Play Store
 
 - Keystore: `android/app/notelink-upload.jks`, alias `notelink-upload` (la misma

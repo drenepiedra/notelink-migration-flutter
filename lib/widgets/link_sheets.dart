@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/evaluator.dart';
 import '../core/models.dart';
+import '../core/platform.dart';
 import '../core/store.dart';
 import '../services/backup_service.dart';
 import '../services/notifications.dart';
@@ -754,8 +755,10 @@ class _BackupSheetContentState extends State<_BackupSheetContent> {
     });
     try {
       final contents = serializeBackup(store);
-      await shareBackupFile(contents, backupFileName());
-      if (mounted) setState(() => status = t.t('backup.exported'));
+      final delivered = await deliverBackupFile(contents, backupFileName());
+      if (delivered && mounted) {
+        setState(() => status = t.t(isDesktop ? 'backup.exportedDesktop' : 'backup.exported'));
+      }
     } catch (_) {
       if (mounted) setState(() => error = t.t('backup.error'));
     } finally {
@@ -830,12 +833,12 @@ class _BackupSheetContentState extends State<_BackupSheetContent> {
             const SizedBox(height: 16),
             PrimaryButton(
               label: t.t('backup.save'),
-              icon: Icons.ios_share,
+              icon: isDesktop ? Icons.save_alt : Icons.ios_share,
               onPressed: busy ? null : () => _export(store),
             ),
             const SizedBox(height: 6),
             Text(
-              t.t('backup.saveHint'),
+              t.t(isDesktop ? 'backup.saveHintDesktop' : 'backup.saveHint'),
               style: TextStyle(fontFamily: 'Manrope', fontSize: 12, color: colors.textSecondary),
             ),
             const SizedBox(height: 14),
