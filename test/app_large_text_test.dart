@@ -42,7 +42,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.byIcon(Icons.more_vert).first);
+    await tester.tap(find.byIcon(Icons.more_horiz).first);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     Navigator.of(tester.element(find.text('Ajustes'))).pop();

@@ -10,6 +10,7 @@ import 'calc_settings.dart';
 import 'currency.dart';
 import 'i18n.dart';
 import 'models.dart';
+import '../theme/app_theme.dart';
 
 const int maxTrash = 50;
 const double fontScaleMin = 0.5;
@@ -305,18 +306,10 @@ class AppStore extends ChangeNotifier {
     final loadedAppearance = (data['appearance'] ?? 'classic').toString();
     appearance = ['classic', 'cards', 'pro'].contains(loadedAppearance) ? loadedAppearance : 'classic';
     final loadedTheme = (data['colorTheme'] ?? data['proTheme'] ?? 'auto').toString();
-    colorTheme = ['auto', 'light', 'dark', 'dimmed', 'contrast', 'sepia', 'ocean'].contains(loadedTheme)
-        ? loadedTheme
-        : 'auto';
+    colorTheme = paletteIds.contains(loadedTheme) ? loadedTheme : 'auto';
     // Older saves could hold a dark palette while darkMode was false (or the
     // other way around), which made the app look broken after a restart.
-    if (appearance == 'pro') {
-      if (colorTheme == 'dark' || colorTheme == 'dimmed' || colorTheme == 'contrast' || colorTheme == 'ocean') {
-        darkMode = true;
-      } else if (colorTheme != 'auto') {
-        darkMode = false;
-      }
-    }
+    if (colorTheme != 'auto') darkMode = isDarkPalette(colorTheme);
     hasSeenOnboarding = data['hasSeenOnboarding'] == true;
     final loadedCurrency = (data['currency'] ?? 'auto').toString().toUpperCase();
     currency = currencies.containsKey(loadedCurrency) ? loadedCurrency : 'auto';
@@ -820,15 +813,11 @@ class AppStore extends ChangeNotifier {
   }
 
   void setColorTheme(String value) {
-    if (!['auto', 'light', 'dark', 'dimmed', 'contrast', 'sepia', 'ocean'].contains(value)) return;
+    if (!paletteIds.contains(value)) return;
     colorTheme = value;
     // Keep darkMode in sync with the chosen palette so the switch, the status
     // bar and the system navigation bar all agree with what is on screen.
-    if (value == 'dark' || value == 'dimmed' || value == 'contrast' || value == 'ocean') {
-      darkMode = true;
-    } else if (value != 'auto') {
-      darkMode = false;
-    }
+    if (value != 'auto') darkMode = isDarkPalette(value);
     _changed();
   }
 

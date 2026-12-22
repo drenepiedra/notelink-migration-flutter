@@ -42,7 +42,7 @@ class NoteLinkApp extends StatelessWidget {
     );
     final store = context.read<AppStore>();
     final base = store.darkMode ? darkColors : lightColors;
-    final palette = store.appearance == 'pro' ? getPalette(store.colorTheme) : null;
+    final palette = getPalette(store.colorTheme);
     final colors = palette != null ? paletteColors(palette) : base;
     final dark = palette?.dark ?? store.darkMode;
     final overlayStyle = dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark;
