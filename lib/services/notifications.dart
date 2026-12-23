@@ -39,7 +39,7 @@ class NotificationService {
     }
     try {
       const settings = InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('ic_notification'),
         // Permission is asked when the user turns on the first reminder.
         macOS: DarwinInitializationSettings(
           requestAlertPermission: false,
