@@ -130,13 +130,21 @@ class NotificationService {
           ),
           macOS: const DarwinNotificationDetails(),
         ),
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        androidScheduleMode: await _scheduleMode(),
         matchDateTimeComponents: DateTimeComponents.time,
         payload: _dailyPayload,
       );
     } catch (_) {
       // Notifications unavailable: the app works the same without them.
     }
+  }
+
+  /// Before Android 12 an inexact alarm can be hours late, and exact ones need
+  /// no permission. From Android 12 on, inexact ones are at most an hour late.
+  static Future<AndroidScheduleMode> _scheduleMode() async {
+    final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    final exact = await android?.canScheduleExactNotifications() ?? false;
+    return exact ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle;
   }
 
   static int _stableHash(String value) {
@@ -204,7 +212,7 @@ class NotificationService {
               macOS: const DarwinNotificationDetails(),
               windows: const WindowsNotificationDetails(),
             ),
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            androidScheduleMode: await _scheduleMode(),
             payload: '$_payloadPrefix${entry.id}',
           );
         } catch (_) {
