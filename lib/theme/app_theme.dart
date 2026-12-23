@@ -479,6 +479,10 @@ AppColors paletteColors(Palette p) => p.exact ?? AppColors(
       menuDivider: p.divider,
     );
 
+/// Readable text color on top of the accent (dark themes use a pale accent).
+Color onAccent(AppColors colors) =>
+    ThemeData.estimateBrightnessForColor(colors.accent) == Brightness.dark ? colors.white : const Color(0xFF1E1E2E);
+
 /// Colors used by a theme swatch preview (works for "auto" too).
 AppColors previewColors(String paletteId, {required bool darkMode}) {
   final palette = getPalette(paletteId);

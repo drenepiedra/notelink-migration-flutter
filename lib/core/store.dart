@@ -44,6 +44,10 @@ class AppStore extends ChangeNotifier {
   bool hasSeenOnboarding = false;
   bool hasHydrated = false;
 
+  /// Tips not seen yet, each shown once in its place after the onboarding:
+  /// 'firstNote' and 'commands' in the notes, 'links' in the clipboard.
+  Set<String> pendingTips = {};
+
   /// 'auto' (from the phone's region) or a currency code such as 'COP'.
   String currency = 'auto';
 
@@ -173,20 +177,22 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  static const List<List<String>> _exampleTexts = [
+    ['Ejemplo', 'Alquiler 450', 'Súper 82.50', 'Total'],
+    ['Example', 'Rent 450', 'Rice 82.50', 'Total'],
+  ];
+
+  static bool _isUntouchedExample(Note note) =>
+      _exampleTexts.any((texts) => listEquals(texts, note.lines.map((l) => l.text).toList()));
+
   void _seed() {
     final now = DateTime.now().millisecondsSinceEpoch;
-    final isEs = language == 'es';
-    final title = isEs ? 'Ejemplo' : 'Example';
+    final texts = _exampleTexts[language == 'es' ? 0 : 1];
     final note = Note(
       id: uid('note'),
-      name: title,
+      name: texts.first,
       createdAt: now,
-      lines: [
-        NoteLine(id: uid('line'), kind: LineKind.text, text: title),
-        NoteLine(id: uid('line'), kind: LineKind.text, text: isEs ? 'Alquiler 450' : 'Rent 450'),
-        NoteLine(id: uid('line'), kind: LineKind.text, text: isEs ? 'Súper 82.50' : 'Rice 82.50'),
-        NoteLine(id: uid('line'), kind: LineKind.text, text: 'Total'),
-      ],
+      lines: [for (final text in texts) NoteLine(id: uid('line'), kind: LineKind.text, text: text)],
     );
     notes = [note];
     activeNoteId = note.id;
@@ -262,6 +268,7 @@ class AppStore extends ChangeNotifier {
         'appearance': appearance,
         'colorTheme': colorTheme,
         'hasSeenOnboarding': hasSeenOnboarding,
+        'pendingTips': pendingTips.toList(),
         'currency': currency,
         'numberFormat': numberFormat,
         if (monthlyBudget != null) 'monthlyBudget': monthlyBudget,
@@ -311,6 +318,10 @@ class AppStore extends ChangeNotifier {
     // other way around), which made the app look broken after a restart.
     if (colorTheme != 'auto') darkMode = isDarkPalette(colorTheme);
     hasSeenOnboarding = data['hasSeenOnboarding'] == true;
+    pendingTips = {
+      if (data['pendingTips'] is List)
+        for (final e in data['pendingTips'] as List) e.toString(),
+    };
     final loadedCurrency = (data['currency'] ?? 'auto').toString().toUpperCase();
     currency = currencies.containsKey(loadedCurrency) ? loadedCurrency : 'auto';
     final loadedFormat = (data['numberFormat'] ?? 'auto').toString();
@@ -905,9 +916,65 @@ class AppStore extends ChangeNotifier {
     return mode;
   }
 
-  void setHasSeenOnboarding(bool value) {
-    hasSeenOnboarding = value;
+  /// Writes the expenses typed in the onboarding (line id → text) as a note
+  /// and returns its id, or null when there is nothing to keep yet.
+  ///
+  /// It can be called again with the returned [noteId] after an edit: only
+  /// the onboarding's own lines change, so scanned lines are kept.
+  String? saveOnboardingNote({
+    String? noteId,
+    required String title,
+    required Map<String, String> lines,
+    required bool replaceExample,
+  }) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final written = [
+      for (final e in lines.entries)
+        if (e.value.trim().isNotEmpty)
+          NoteLine(id: e.key, kind: LineKind.text, text: e.value.trim(), createdAt: now),
+    ];
+    final existing = noteId == null ? null : noteById(noteId);
+    if (existing != null) {
+      if (existing.lines.isNotEmpty && existing.lines.first.text == existing.name) {
+        existing.lines.first.text = title;
+        existing.name = title;
+      }
+      existing.lines.removeWhere((l) => lines.containsKey(l.id));
+      existing.lines.insertAll(existing.lines.isEmpty ? 0 : 1, written);
+      _changed();
+      return existing.id;
+    }
+    if (written.isEmpty) return null;
+    final note = _freshNote(name: title, lines: [
+      NoteLine(id: uid('line'), kind: LineKind.text, text: title, createdAt: now),
+      ...written,
+      NoteLine(id: uid('line'), kind: LineKind.text, text: strings.t('keys.total')),
+      NoteLine(id: uid('line'), kind: LineKind.text),
+    ]);
+    notes = [
+      for (final n in notes)
+        if (!replaceExample || !_isUntouchedExample(n)) n,
+      note,
+    ];
+    activeNoteId = note.id;
+    selectedTab = note.id;
     _changed();
+    return note.id;
+  }
+
+  /// Leaves the onboarding, opening the note written in it (if any).
+  void finishOnboarding({String? noteId}) {
+    if (noteId != null && noteById(noteId) != null) {
+      activeNoteId = noteId;
+      selectedTab = noteId;
+    }
+    hasSeenOnboarding = true;
+    pendingTips = {'firstNote', 'commands', 'links'};
+    _changed();
+  }
+
+  void dismissTip(String id) {
+    if (pendingTips.remove(id)) _changed();
   }
 }
 
