@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Used by the home screen widget until the app is opened once; after that it
+     follows the language chosen in the app. -->
+<resources>
+    <string name="widget_name">NoteLink: spent today</string>
+    <string name="widget_description">See what you spent today and add an expense without opening the app.</string>
+    <string name="widget_spent_today">Spent today</string>
+    <string name="widget_add">Add expense</string>
+    <string name="widget_hint">lunch 12.50</string>
+    <string name="widget_save">Save</string>
+    <string name="widget_cancel">Cancel</string>
+    <string name="widget_saved">Expense saved</string>
+</resources>

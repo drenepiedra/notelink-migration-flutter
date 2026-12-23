@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui' show AppExitResponse;
+import 'dart:ui' show AppExitResponse, DartPluginRegistrant;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +11,7 @@ import 'core/platform.dart';
 import 'core/store.dart';
 import 'screens/home_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'services/home_widget.dart';
 import 'services/notifications.dart';
 import 'theme/app_theme.dart';
 import 'widgets/desktop_page.dart';
@@ -24,9 +25,12 @@ Future<void> main() async {
   try {
     await NotificationService.initialize();
     unawaited(NotificationService.sync(store.calendarEntries, store.strings));
+    _keepDailyReminder(store);
+    if (await NotificationService.openedFromDaily()) store.requestQuickAdd('type');
   } catch (_) {
     // Notifications are optional; never block startup.
   }
+  HomeWidgetService.attach(store);
   if (isDesktop) {
     // Closing the window right after typing must not lose the last change.
     AppLifecycleListener(
@@ -44,6 +48,31 @@ Future<void> main() async {
   );
 }
 
+/// Runs without a screen to redraw the home screen widget after an expense is
+/// written on it while the app is closed.
+@pragma('vm:entry-point')
+Future<void> widgetMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  await HomeWidgetService.refreshInBackground();
+}
+
+/// Schedules the daily reminder again whenever its time, its switch or the
+/// language changes.
+void _keepDailyReminder(AppStore store) {
+  NotificationService.onDailyTap = () => store.requestQuickAdd('type');
+  String? current;
+  void sync() {
+    final next = '${store.dailyReminder}|${store.dailyReminderTime}|${store.language}';
+    if (next == current) return;
+    current = next;
+    unawaited(NotificationService.syncDaily(store.dailyReminder ? store.dailyReminderTime : null, store.strings));
+  }
+
+  sync();
+  store.addListener(sync);
+}
+
 class NoteLinkApp extends StatelessWidget {
   const NoteLinkApp({super.key});
 
@@ -55,7 +84,7 @@ class NoteLinkApp extends StatelessWidget {
     final store = context.read<AppStore>();
     final base = store.darkMode ? darkColors : lightColors;
     final palette = getPalette(store.colorTheme);
-    final colors = palette != null ? paletteColors(palette) : base;
+    final colors = palette?.colors ?? base;
     final dark = palette?.dark ?? store.darkMode;
     final overlayStyle = dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark;
     return AppTheme(

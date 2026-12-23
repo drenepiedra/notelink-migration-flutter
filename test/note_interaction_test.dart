@@ -92,17 +92,17 @@ void main() {
   testWidgets('theme selection stays consistent between palette and dark mode', (tester) async {
     final store = await pumpApp(tester);
     store.setAppearance('pro');
-    store.setColorTheme('dark');
+    store.setColorTheme('noche');
     await tester.pumpAndSettle();
     expect(store.darkMode, isTrue);
     expect(AppTheme.of(tester.element(find.byType(Scaffold).first)).dark, isTrue);
 
-    store.setColorTheme('sepia');
+    store.setColorTheme('ambar');
     await tester.pumpAndSettle();
     expect(store.darkMode, isFalse);
-    final sepia = AppTheme.of(tester.element(find.byType(Scaffold).first));
-    expect(sepia.dark, isFalse);
-    expect(sepia.colors.bg, paletteColors(getPalette('sepia')!).bg);
+    final amber = AppTheme.of(tester.element(find.byType(Scaffold).first));
+    expect(amber.dark, isFalse);
+    expect(amber.colors.bg, amberColors.bg);
 
     // The dark mode switch takes over again (back to Auto) instead of
     // leaving a palette that ignores it.
@@ -157,14 +157,13 @@ void main() {
     final store = await pumpApp(tester);
     store.setFontScale(1.4);
     store.setAppearance('pro');
-    store.setColorTheme('light');
+    store.setColorTheme('lila');
     await tester.pumpAndSettle();
     await tester.tapAt(tester.getCenter(find.byIcon(Icons.more_vert).first));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('TEMA DE COLOR'), findsOneWidget);
-    expect(find.text('Oscuro'), findsOneWidget);
-    expect(find.text('Alto contraste'), findsOneWidget);
+    expect(find.text('Recordatorio diario'), findsOneWidget);
+    expect(find.text('TEMA DE COLOR'), findsNothing);
     await tester.pump(const Duration(milliseconds: 300));
   });
 

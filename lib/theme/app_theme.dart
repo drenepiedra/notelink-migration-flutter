@@ -277,207 +277,52 @@ class Palette {
   final String id;
   final String labelKey;
   final bool dark;
-  final Color bg;
-  final Color card;
-  final Color keyBar;
-  final Color chip;
-  final Color text;
-  final Color muted;
-  final Color divider;
-  final Color border;
-  final Color number;
-  final Color income;
-  final Color danger;
-
-  /// When set, these exact colors are used instead of the derived ones.
-  final AppColors? exact;
-  const Palette({
-    required this.id,
-    required this.labelKey,
-    required this.dark,
-    required this.bg,
-    required this.card,
-    required this.keyBar,
-    required this.chip,
-    required this.text,
-    required this.muted,
-    required this.divider,
-    required this.border,
-    required this.number,
-    required this.income,
-    required this.danger,
-    this.exact,
-  });
+  final AppColors colors;
+  const Palette(this.id, this.labelKey, this.dark, this.colors);
 }
 
-Palette _exactPalette(String id, String labelKey, bool dark, AppColors c) => Palette(
-      id: id,
-      labelKey: labelKey,
-      dark: dark,
-      bg: c.bg,
-      card: c.card,
-      keyBar: c.keyBar,
-      chip: c.surface,
-      text: c.text,
-      muted: c.textSecondary,
-      divider: c.divider,
-      border: c.border,
-      number: c.accent,
-      income: c.income,
-      danger: c.danger,
-      exact: c,
-    );
-
-/// The themes offered first (in the menu and in Settings).
-final List<Palette> mainPalettes = [
-  _exactPalette('lila', 'settings.themeLila', false, lightColors),
-  _exactPalette('noche', 'settings.themeNoche', true, darkColors),
-  _exactPalette('ambar', 'settings.themeAmbar', false, amberColors),
-  _exactPalette('classic', 'settings.themeClassic', false, classicColors),
+/// The themes of the app, the same ones in the menu and in the onboarding.
+const List<Palette> palettes = [
+  Palette('lila', 'settings.themeLila', false, lightColors),
+  Palette('noche', 'settings.themeNoche', true, darkColors),
+  Palette('ambar', 'settings.themeAmbar', false, amberColors),
+  Palette('classic', 'settings.themeClassic', false, classicColors),
 ];
-
-const List<Palette> _extraPalettes = [
-  Palette(
-    id: 'light',
-    labelKey: 'settings.themeLight',
-    dark: false,
-    bg: Color(0xFFF6F8FA),
-    card: Color(0xFFFFFFFF),
-    keyBar: Color(0xFFF6F8FA),
-    chip: Color(0xFFF6F8FA),
-    text: Color(0xFF1F2328),
-    muted: Color(0xFF656D76),
-    divider: Color(0xFFD0D7DE),
-    border: Color(0xFFD0D7DE),
-    number: Color(0xFF0969DA),
-    income: Color(0xFF1A7F37),
-    danger: Color(0xFFCF222E),
-  ),
-  Palette(
-    id: 'dark',
-    labelKey: 'settings.themeDark',
-    dark: true,
-    bg: Color(0xFF0D1117),
-    card: Color(0xFF161B22),
-    keyBar: Color(0xFF0D1117),
-    chip: Color(0xFF21262D),
-    text: Color(0xFFE6EDF3),
-    muted: Color(0xFF8B949E),
-    divider: Color(0xFF30363D),
-    border: Color(0xFF30363D),
-    number: Color(0xFF58A6FF),
-    income: Color(0xFF3FB950),
-    danger: Color(0xFFF85149),
-  ),
-  Palette(
-    id: 'dimmed',
-    labelKey: 'settings.themeDimmed',
-    dark: true,
-    bg: Color(0xFF22272E),
-    card: Color(0xFF2D333B),
-    keyBar: Color(0xFF22272E),
-    chip: Color(0xFF373E47),
-    text: Color(0xFFADBAC7),
-    muted: Color(0xFF768390),
-    divider: Color(0xFF444C56),
-    border: Color(0xFF444C56),
-    number: Color(0xFF539BF5),
-    income: Color(0xFF57AB5A),
-    danger: Color(0xFFE5534B),
-  ),
-  Palette(
-    id: 'contrast',
-    labelKey: 'settings.themeContrast',
-    dark: true,
-    bg: Color(0xFF010409),
-    card: Color(0xFF0D1117),
-    keyBar: Color(0xFF010409),
-    chip: Color(0xFF21262D),
-    text: Color(0xFFF0F6FC),
-    muted: Color(0xFF9198A1),
-    divider: Color(0xFF3D444D),
-    border: Color(0xFF57606A),
-    number: Color(0xFF71B7FF),
-    income: Color(0xFF26CD4D),
-    danger: Color(0xFFFF7B72),
-  ),
-  Palette(
-    id: 'sepia',
-    labelKey: 'settings.themeSepia',
-    dark: false,
-    bg: Color(0xFFF2E9D8),
-    card: Color(0xFFFBF4E4),
-    keyBar: Color(0xFFEDE1C9),
-    chip: Color(0xFFF5EAD4),
-    text: Color(0xFF3B3226),
-    muted: Color(0xFF7A6A55),
-    divider: Color(0xFFE0D3B8),
-    border: Color(0xFFD6C7A8),
-    number: Color(0xFF9A5B13),
-    income: Color(0xFF4C7A34),
-    danger: Color(0xFFB23A2E),
-  ),
-  Palette(
-    id: 'ocean',
-    labelKey: 'settings.themeOcean',
-    dark: true,
-    bg: Color(0xFF0B1F2A),
-    card: Color(0xFF102A38),
-    keyBar: Color(0xFF0B1F2A),
-    chip: Color(0xFF16394A),
-    text: Color(0xFFD7EAF3),
-    muted: Color(0xFF7FA3B5),
-    divider: Color(0xFF1E4356),
-    border: Color(0xFF265469),
-    number: Color(0xFF4CC9F0),
-    income: Color(0xFF56D364),
-    danger: Color(0xFFFF7B72),
-  ),
-];
-
-final List<Palette> palettes = [...mainPalettes, ..._extraPalettes];
 
 final List<String> paletteIds = ['auto', ...palettes.map((p) => p.id)];
+
+/// Themes offered until 1.3, sent to the closest one that is still there.
+const Map<String, String> _retiredThemes = {
+  'light': 'lila',
+  'dark': 'noche',
+  'dimmed': 'noche',
+  'contrast': 'noche',
+  'ocean': 'noche',
+  'sepia': 'ambar',
+};
+
+/// A theme id that exists, from one that may come from an older version.
+String currentThemeId(String id) {
+  final value = _retiredThemes[id] ?? id;
+  return paletteIds.contains(value) ? value : 'auto';
+}
 
 bool isDarkPalette(String id) => getPalette(id)?.dark ?? false;
 
 Palette? getPalette(String id) {
-  if (id == 'auto') return null;
   for (final p in palettes) {
     if (p.id == id) return p;
   }
   return null;
 }
 
-/// Builds a complete, self-consistent palette. Keeping every token derived
-/// from the palette (instead of mixing it with the light/dark base) is what
-/// makes switching themes reliable: no leftover colors from the previous mode.
-AppColors paletteColors(Palette p) => p.exact ?? AppColors(
-      bg: p.bg,
-      proBg: p.bg,
-      surface: p.chip,
-      keyBar: p.keyBar,
-      text: p.text,
-      textSecondary: p.muted,
-      textBody: p.text,
-      divider: p.divider,
-      border: p.border,
-      accent: p.number,
-      accentSoft: p.chip,
-      accentSoftText: p.number,
-      income: p.income,
-      totalDot: p.number,
-      totalTint: p.chip,
-      chipText: p.number,
-      thumbLetter: const Color(0xFF1F2328),
-      activeRow: p.chip,
-      danger: p.danger,
-      white: const Color(0xFFFFFFFF),
-      card: p.card,
-      scrim: p.dark ? const Color(0x99000000) : const Color(0x331F2328),
-      priceSheetScrim: p.dark ? const Color(0x8C000000) : const Color(0x331F2328),
-      menuDivider: p.divider,
-    );
+/// Background of the green badge behind an income amount.
+Color incomeBadge(AppColors colors, bool dark) => colors.income.withValues(alpha: dark ? 0.2 : 0.16);
+
+/// Income amount on its badge: a darker green in light themes, to read well
+/// over the pale one.
+Color incomeBadgeText(AppColors colors, bool dark) =>
+    dark ? colors.income : Color.lerp(colors.income, const Color(0xFF000000), 0.25)!;
 
 /// Readable text color on top of the accent (dark themes use a pale accent).
 Color onAccent(AppColors colors) =>
@@ -487,7 +332,7 @@ Color onAccent(AppColors colors) =>
 AppColors previewColors(String paletteId, {required bool darkMode}) {
   final palette = getPalette(paletteId);
   if (palette == null) return darkMode ? darkColors : lightColors;
-  return paletteColors(palette);
+  return palette.colors;
 }
 
 class AppTheme extends InheritedWidget {

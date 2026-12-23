@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
+import '../core/currency.dart';
 import '../core/sources.dart';
 import '../theme/app_theme.dart';
 
@@ -129,6 +131,33 @@ class AppTopBar extends StatelessWidget {
             IconButton44(icon: Icons.search, onPressed: onSearch, tooltip: searchLabel),
           IconButton44(icon: Icons.more_vert, onPressed: onSettings, tooltip: settingsLabel),
         ],
+      ),
+    );
+  }
+}
+
+/// Flag of a currency's country. A drawing and not an emoji, because Windows
+/// shows flag emojis as letters.
+class CurrencyFlag extends StatelessWidget {
+  final String code;
+  final double width;
+  const CurrencyFlag(this.code, {super.key, this.width = 24});
+
+  @override
+  Widget build(BuildContext context) {
+    final country = currencies[code]?.country;
+    if (country == null) return SizedBox(width: width);
+    // The thin edge keeps white flags visible on light themes.
+    return Container(
+      width: width,
+      height: width * 0.75,
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(3),
+        border: Border.all(color: AppTheme.of(context).colors.text.withValues(alpha: 0.14), width: 0.8),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: SvgPicture.asset('assets/flags/$country.svg', fit: BoxFit.cover, excludeFromSemantics: true),
       ),
     );
   }

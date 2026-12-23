@@ -12,6 +12,11 @@ import '../widgets/common.dart';
 import '../widgets/link_sheets.dart';
 import '../widgets/note_editor.dart';
 
+/// Lifts the cards from the page without drawing a line around them.
+final List<BoxShadow> _softShadow = [
+  BoxShadow(color: Colors.black.withValues(alpha: 0.07), blurRadius: 10, offset: const Offset(0, 3)),
+];
+
 class CardsView extends StatefulWidget {
   final VoidCallback onMenu;
   final VoidCallback onSearch;
@@ -266,7 +271,8 @@ class _CardsViewState extends State<CardsView> {
             decoration: BoxDecoration(
               color: colors.card,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: selected ? colors.accent : colors.border, width: selected ? 1.5 : 1),
+              border: Border.all(color: selected ? colors.accent : Colors.transparent, width: 1.5),
+              boxShadow: _softShadow,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -370,7 +376,7 @@ class _CardsViewState extends State<CardsView> {
             decoration: BoxDecoration(
               color: colors.card,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: colors.accent, style: BorderStyle.solid),
+              boxShadow: _softShadow,
             ),
             child: Row(
               children: [
@@ -418,7 +424,7 @@ class _CardsViewState extends State<CardsView> {
                 decoration: BoxDecoration(
                   color: colors.card,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: colors.border),
+                  boxShadow: _softShadow,
                 ),
                 child: Row(
                   children: [
@@ -509,7 +515,6 @@ class _SelectionBar extends StatelessWidget {
     return Container(
       height: 56,
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: colors.divider))),
       child: Row(
         children: [
           IconButton(onPressed: onCancel, tooltip: t.t('a11y.cancelSelection'), icon: Icon(Icons.close, color: colors.text)),
@@ -545,8 +550,7 @@ class _CardEditorScreen extends StatelessWidget {
             Container(
               height: 56,
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: colors.divider))),
-              child: Row(
+                      child: Row(
                 children: [
                   IconButton(
                     tooltip: t.t('a11y.back'),

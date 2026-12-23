@@ -13,6 +13,7 @@ import '../core/models.dart';
 import '../core/note_calc.dart';
 import '../core/platform.dart';
 import '../core/store.dart';
+import '../services/home_widget.dart';
 import '../services/link_metadata.dart';
 import '../theme/app_theme.dart';
 import '../widgets/cards_view.dart';
@@ -122,6 +123,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _syncClipboardPolling();
       _checkClipboard();
       _clipboardFocusRetries();
+      unawaited(HomeWidgetService.receive(_store));
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.hidden) {
@@ -130,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _clipboardPoll?.cancel();
       _clipboardPoll = null;
       unawaited(_store.flush());
+      unawaited(HomeWidgetService.push(_store));
     }
   }
 
