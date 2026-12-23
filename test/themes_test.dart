@@ -66,7 +66,7 @@ void main() {
     for (final palette in palettes) {
       store.setColorTheme(palette.id);
       await tester.pumpAndSettle();
-      expect(current(tester), paletteColors(palette));
+      expect(current(tester), palette.colors);
       expect(store.darkMode, palette.dark);
       expect(tester.takeException(), isNull);
     }

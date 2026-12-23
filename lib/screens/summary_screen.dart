@@ -12,7 +12,9 @@ import '../core/time_utils.dart';
 import '../services/save_file.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/desktop_page.dart';
 import '../widgets/expense_sheets.dart';
+import 'learned_categories_screen.dart';
 
 /// Monthly spending by category, budgets, CSV export and subscriptions.
 /// Everything is computed from the notes' text; nothing extra is stored
@@ -109,6 +111,10 @@ class _SummaryScreenState extends State<SummaryScreen> {
     final t = store.strings;
     final colors = AppTheme.of(context).colors;
     final all = _items(store);
+    final now = DateTime.now();
+    final isCurrent = _year == now.year && _month == now.month;
+    // Until its last day, this month is compared over the same days.
+    final partial = isCurrent && now.day < DateTime(now.year, now.month + 1, 0).day;
     final summary = summarizeMonth(
       all,
       year: _year,
@@ -116,12 +122,17 @@ class _SummaryScreenState extends State<SummaryScreen> {
       currency: store.effectiveCurrency,
       budget: store.monthlyBudget,
       categoryBudgets: store.categoryBudgets,
+      throughDay: partial ? now.day : null,
     );
     String money(double v) => formatCurrency(v, summary.currency, store.showCents);
     final prevMonth = _month == 1 ? 12 : _month - 1;
     final change = summary.changeVsPrevious;
-    final now = DateTime.now();
-    final isCurrent = _year == now.year && _month == now.month;
+    final biggest = summary.biggestChange;
+    // Month names go in lower case inside a Spanish sentence.
+    final prevName = store.language == 'es'
+        ? monthName(prevMonth, 'es').toLowerCase()
+        : monthName(prevMonth, store.language);
+    String signed(double change) => '${change >= 0 ? '+' : '−'}${(change.abs() * 100).round()} %';
 
     final dark = AppTheme.of(context).dark;
     TextStyle label() => TextStyle(fontFamily: 'Manrope', fontSize: 12, color: colors.textSecondary);
@@ -206,12 +217,15 @@ class _SummaryScreenState extends State<SummaryScreen> {
                   _shareCsv(store, all, 'notelink-gastos.csv');
                 case 'subs':
                   _addSubscriptions(store);
+                case 'learned':
+                  Navigator.of(context).push(appRoute<void>(const LearnedCategoriesScreen()));
               }
             },
             itemBuilder: (context) => [
               PopupMenuItem(value: 'csvMonth', child: Text('${t.t('money.exportCsv')} · ${t.t('money.exportMonth')}')),
               PopupMenuItem(value: 'csvAll', child: Text('${t.t('money.exportCsv')} · ${t.t('money.exportAll')}')),
               PopupMenuItem(value: 'subs', child: Text(t.t('money.addSubscriptions'))),
+              PopupMenuItem(value: 'learned', child: Text(t.t('money.learned'))),
             ],
           ),
         ],
@@ -279,13 +293,24 @@ class _SummaryScreenState extends State<SummaryScreen> {
                 const SizedBox(height: 2),
                 Text(
                   change == null
-                      ? t.t('money.noPrevious', {'month': monthName(prevMonth, store.language)})
-                      : t.t('money.vsPrevious', {
-                          'pct': '${change >= 0 ? '+' : '−'}${(change.abs() * 100).round()} %',
-                          'month': monthName(prevMonth, store.language),
+                      ? t.t(summary.previousSpent > 0 ? 'money.noPreviousYet' : 'money.noPrevious', {'month': prevName})
+                      : t.t(partial ? 'money.vsPreviousSameDays' : 'money.vsPrevious', {
+                          'pct': signed(change),
+                          'month': prevName,
                         }),
                   style: label(),
                 ),
+                if (biggest != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    t.t(biggest.changeVsPrevious! > 0 ? 'money.spentMoreOn' : 'money.spentLessOn', {
+                      'pct': '${(biggest.changeVsPrevious!.abs() * 100).round()} %',
+                      'category': biggest.category.name(store.language).toLowerCase(),
+                      'month': prevName,
+                    }),
+                    style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, fontSize: 14, color: colors.text),
+                  ),
+                ],
                 if (categoryTotal > 0) ...[
                   const SizedBox(height: 14),
                   ClipRRect(
@@ -443,6 +468,14 @@ class _SummaryScreenState extends State<SummaryScreen> {
                               )
                             : bar(maxCategory == 0 ? 0 : c.amount / maxCategory, categoryColor(c.category.id, dark)),
                       ),
+                      if (c.changeVsPrevious != null && c.changeVsPrevious!.abs() >= 0.005)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 19, top: 4),
+                          child: Text(
+                            t.t('money.vsPrevious', {'pct': signed(c.changeVsPrevious!), 'month': prevName}),
+                            style: label(),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -487,10 +520,14 @@ class _SummaryScreenState extends State<SummaryScreen> {
                         ),
                       ),
                       const SizedBox(width: 10),
-                      Text(
-                        '${item.income ? '+' : ''}${money(item.amount)}',
-                        style: mono(item.income ? colors.income : colors.accent),
-                      ),
+                      if (item.income)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(color: incomeBadge(colors, dark), borderRadius: BorderRadius.circular(6)),
+                          child: Text('+${money(item.amount)}', style: mono(incomeBadgeText(colors, dark), weight: FontWeight.w700)),
+                        )
+                      else
+                        Text(money(item.amount), style: mono(colors.accent)),
                     ],
                   ),
                 ),

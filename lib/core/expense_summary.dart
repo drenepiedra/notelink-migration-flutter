@@ -108,7 +108,15 @@ class CategoryTotal {
   final double amount;
   final int count;
   final double? budget;
-  const CategoryTotal(this.category, this.amount, this.count, this.budget);
+
+  /// This month and the previous one over the same days (see
+  /// [summarizeMonth]), so a month that is not over is compared fairly.
+  final double comparable;
+  final double previous;
+  const CategoryTotal(this.category, this.amount, this.count, this.budget, {this.comparable = 0, this.previous = 0});
+
+  /// Change against the previous month, as a fraction (0.12 = +12 %).
+  double? get changeVsPrevious => previous <= 0 ? null : (comparable - previous) / previous;
 
   double? get budgetRatio => budget == null || budget == 0 ? null : amount / budget!;
 }
@@ -120,6 +128,10 @@ class MonthSummary {
   final double spent;
   final double income;
   final double previousSpent;
+
+  /// Spending of both months over the compared days.
+  final double comparableSpent;
+  final double comparablePrevious;
   final List<CategoryTotal> categories;
   final List<ExpenseItem> items;
   final int otherCurrencyCount;
@@ -132,6 +144,8 @@ class MonthSummary {
     required this.spent,
     required this.income,
     required this.previousSpent,
+    required this.comparableSpent,
+    required this.comparablePrevious,
     required this.categories,
     required this.items,
     required this.otherCurrencyCount,
@@ -142,13 +156,29 @@ class MonthSummary {
   double? get budgetRatio => budget == null || budget == 0 ? null : spent / budget!;
 
   /// Change against the previous month, as a fraction (0.12 = +12 %).
-  double? get changeVsPrevious => previousSpent == 0 ? null : (spent - previousSpent) / previousSpent;
+  double? get changeVsPrevious =>
+      comparablePrevious <= 0 ? null : (comparableSpent - comparablePrevious) / comparablePrevious;
+
+  /// The category whose spending changed the most in money, if any changed by
+  /// at least 5 %.
+  CategoryTotal? get biggestChange {
+    CategoryTotal? best;
+    for (final c in categories) {
+      final change = c.changeVsPrevious;
+      if (change == null || change.abs() < 0.05) continue;
+      if (best == null || (c.comparable - c.previous).abs() > (best.comparable - best.previous).abs()) best = c;
+    }
+    return best;
+  }
 }
 
 double _r(double v) => (v * 100).round() / 100;
 
 bool _inMonth(DateTime d, int year, int month) => d.year == year && d.month == month;
 
+/// Totals of a month. With [throughDay], the comparison with the previous
+/// month only looks at days 1 to [throughDay] of both: on the 10th, ten days
+/// of spending are not measured against a whole month.
 MonthSummary summarizeMonth(
   List<ExpenseItem> all, {
   required int year,
@@ -156,12 +186,18 @@ MonthSummary summarizeMonth(
   String? currency,
   double? budget,
   Map<String, double> categoryBudgets = const {},
+  int? throughDay,
 }) {
+  bool compared(DateTime d) => throughDay == null || d.day <= throughDay;
   final code = (currency ?? CalcSettings.defaultCurrency).toUpperCase();
   final prev = month == 1 ? (year: year - 1, month: 12) : (year: year, month: month - 1);
   var spent = 0.0;
   var income = 0.0;
   var previous = 0.0;
+  var comparableSpent = 0.0;
+  var comparablePrevious = 0.0;
+  final comparableBy = <String, double>{};
+  final previousBy = <String, double>{};
   var otherCurrency = 0;
   final byCategory = <String, ({ExpenseCategory category, double amount, int count})>{};
   final items = <ExpenseItem>[];
@@ -174,7 +210,12 @@ MonthSummary summarizeMonth(
       continue;
     }
     if (inPrev) {
-      if (!item.income) previous += item.amount;
+      if (item.income) continue;
+      previous += item.amount;
+      if (compared(item.date)) {
+        comparablePrevious += item.amount;
+        previousBy.update(item.category.id, (v) => v + item.amount, ifAbsent: () => item.amount);
+      }
       continue;
     }
     items.add(item);
@@ -184,6 +225,10 @@ MonthSummary summarizeMonth(
     }
     spent += item.amount;
     final key = item.category.id;
+    if (compared(item.date)) {
+      comparableSpent += item.amount;
+      comparableBy.update(key, (v) => v + item.amount, ifAbsent: () => item.amount);
+    }
     final current = byCategory[key];
     byCategory[key] = (
       category: item.category,
@@ -192,7 +237,14 @@ MonthSummary summarizeMonth(
     );
   }
   final categories = byCategory.values
-      .map((c) => CategoryTotal(c.category, _r(c.amount), c.count, categoryBudgets[c.category.id]))
+      .map((c) => CategoryTotal(
+            c.category,
+            _r(c.amount),
+            c.count,
+            categoryBudgets[c.category.id],
+            comparable: _r(comparableBy[c.category.id] ?? 0),
+            previous: _r(previousBy[c.category.id] ?? 0),
+          ))
       .toList()
     ..sort((a, b) => b.amount.compareTo(a.amount));
   // Categories with a budget but no spending yet still show up.
@@ -209,6 +261,8 @@ MonthSummary summarizeMonth(
     spent: _r(spent),
     income: _r(income),
     previousSpent: _r(previous),
+    comparableSpent: _r(comparableSpent),
+    comparablePrevious: _r(comparablePrevious),
     categories: categories,
     items: items,
     otherCurrencyCount: otherCurrency,

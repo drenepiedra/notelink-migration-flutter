@@ -751,12 +751,12 @@ class _Preferences extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  for (final (i, palette) in mainPalettes.indexed) ...[
+                  for (final (i, palette) in palettes.indexed) ...[
                     if (i > 0) const SizedBox(width: 10),
                     Expanded(
                       child: _ThemeCard(
                         label: t.t(palette.labelKey),
-                        preview: paletteColors(palette),
+                        preview: palette.colors,
                         selected: palette.id == theme,
                         onTap: () => store.setColorTheme(palette.id),
                       ),
@@ -781,6 +781,8 @@ class _Preferences extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      CurrencyFlag(currency.code, width: 22),
+                      const SizedBox(width: 8),
                       Text(
                         currency.symbol == currency.code ? currency.code : '${currency.symbol} ${currency.code}',
                         style: _mono(colors.accent),

@@ -18,6 +18,14 @@ class NotificationService {
 
   static const String _channelId = 'calendar-reminders';
   static const String _payloadPrefix = 'calendar:';
+  static const String _dailyPayload = 'daily';
+  static const int _dailyId = 710001;
+
+  /// Called when the daily reminder is tapped with the app open.
+  static void Function()? onDailyTap;
+
+  /// Windows cannot repeat a notification every day by itself.
+  static bool get supportsDaily => !Platform.isWindows;
 
   static Future<void> initialize() async {
     if (_initialized) return;
@@ -31,7 +39,7 @@ class NotificationService {
     }
     try {
       const settings = InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('ic_notification'),
         // Permission is asked when the user turns on the first reminder.
         macOS: DarwinInitializationSettings(
           requestAlertPermission: false,
@@ -44,7 +52,12 @@ class NotificationService {
           guid: '6f0c1a52-9d0e-4f53-8a57-2f6b1c3e7d94',
         ),
       );
-      await _plugin.initialize(settings: settings);
+      await _plugin.initialize(
+        settings: settings,
+        onDidReceiveNotificationResponse: (response) {
+          if (response.payload == _dailyPayload) onDailyTap?.call();
+        },
+      );
     } catch (_) {
       // Notifications unavailable on this platform/build.
     }
@@ -79,6 +92,59 @@ class NotificationService {
     } catch (_) {
       return false;
     }
+  }
+
+  /// True when the app was opened by tapping the daily reminder.
+  static Future<bool> openedFromDaily() async {
+    await initialize();
+    try {
+      final details = await _plugin.getNotificationAppLaunchDetails();
+      return details?.didNotificationLaunchApp == true && details?.notificationResponse?.payload == _dailyPayload;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Schedules the daily reminder at [time] ('HH:MM'), or removes it when null.
+  static Future<void> syncDaily(String? time, AppStrings strings) async {
+    if (!supportsDaily) return;
+    await initialize();
+    try {
+      await _plugin.cancel(id: _dailyId);
+      if (time == null || !await hasPermission()) return;
+      final parts = time.split(':').map(int.parse).toList();
+      final now = tz.TZDateTime.now(tz.local);
+      var next = tz.TZDateTime(tz.local, now.year, now.month, now.day, parts[0], parts[1]);
+      if (!next.isAfter(now)) next = tz.TZDateTime(tz.local, now.year, now.month, now.day + 1, parts[0], parts[1]);
+      await _plugin.zonedSchedule(
+        id: _dailyId,
+        title: strings.t('reminder.title'),
+        body: strings.t('reminder.body'),
+        scheduledDate: next,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            'daily-reminder',
+            strings.t('reminder.setting'),
+            importance: Importance.defaultImportance,
+            priority: Priority.defaultPriority,
+          ),
+          macOS: const DarwinNotificationDetails(),
+        ),
+        androidScheduleMode: await _scheduleMode(),
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: _dailyPayload,
+      );
+    } catch (_) {
+      // Notifications unavailable: the app works the same without them.
+    }
+  }
+
+  /// Before Android 12 an inexact alarm can be hours late, and exact ones need
+  /// no permission. From Android 12 on, inexact ones are at most an hour late.
+  static Future<AndroidScheduleMode> _scheduleMode() async {
+    final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    final exact = await android?.canScheduleExactNotifications() ?? false;
+    return exact ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle;
   }
 
   static int _stableHash(String value) {
@@ -146,7 +212,7 @@ class NotificationService {
               macOS: const DarwinNotificationDetails(),
               windows: const WindowsNotificationDetails(),
             ),
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            androidScheduleMode: await _scheduleMode(),
             payload: '$_payloadPrefix${entry.id}',
           );
         } catch (_) {
