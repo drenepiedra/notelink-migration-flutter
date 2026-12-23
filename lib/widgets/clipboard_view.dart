@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/link_row.dart';
 import '../widgets/link_sheets.dart';
+import '../widgets/tip_card.dart';
 
 class ClipboardView extends StatefulWidget {
   const ClipboardView({super.key});
@@ -88,6 +89,7 @@ class _ClipboardViewState extends State<ClipboardView> {
             allLabel: t.t('clipboard.all'),
             onSelect: (id) => setState(() => _sourceFilter = id),
           ),
+        if (store.pendingTips.contains('links')) const TipCard(id: 'links'),
         if (store.links.isEmpty)
           EmptyState(icon: Icons.content_paste_outlined, message: t.t('clipboard.empty'))
         else ...[

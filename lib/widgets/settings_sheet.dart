@@ -9,7 +9,9 @@ import '../core/share_content.dart';
 import '../core/store.dart';
 import '../services/share_image.dart';
 import '../theme/app_theme.dart';
+import '../screens/onboarding_screen.dart';
 import 'common.dart';
+import 'desktop_page.dart';
 
 const String termsUrl = 'https://telegra.ph/T%C3%A9rminos-de-Uso--Notelink-10-25';
 const String privacyUrl = 'https://telegra.ph/Pol%C3%ADtica-de-Privacidad--Notelink-10-25';
@@ -196,6 +198,16 @@ class _SettingsSheet extends StatelessWidget {
                     label: t.t('settings.about'),
                     children: [
                       _ActionRow(
+                        icon: Icons.waving_hand_outlined,
+                        label: t.t('settings.replayOnboarding'),
+                        onTap: () {
+                          final navigator = Navigator.of(context);
+                          navigator.pop();
+                          navigator.push(appRoute<void>(const OnboardingScreen(replay: true)));
+                        },
+                      ),
+                      _divider(colors),
+                      _ActionRow(
                         icon: Icons.info_outline,
                         label: t.t('drawer.legal'),
                         onTap: () {
@@ -217,7 +229,7 @@ class _SettingsSheet extends StatelessWidget {
                             ),
                             const Spacer(),
                             Text(
-                              'v1.2.0',
+                              'v1.3.0',
                               style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 11, color: colors.textSecondary),
                             ),
                           ],
@@ -361,6 +373,38 @@ class _SwitchRow extends StatelessWidget {
   }
 }
 
+Future<void> showCurrencyPicker(BuildContext context, AppStore store) async {
+  final t = store.strings;
+  final picked = await showAppSheet<String>(
+    context,
+    Builder(builder: (context) {
+      final colors = AppTheme.of(context).colors;
+      final codes = ['auto', ...currencies.keys];
+      return ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+        children: [
+          const Center(child: SheetHandle()),
+          SheetHeader(title: t.t('money.currency'), onClose: () => Navigator.pop(context), closeLabel: t.t('a11y.close')),
+          for (final code in codes)
+            ListTile(
+              dense: true,
+              title: Text(
+                code == 'auto'
+                    ? t.t('money.currencyAuto', {'code': store.effectiveCurrencyAuto})
+                    : '$code  ${currencies[code]!.symbol}',
+                style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, color: colors.text),
+              ),
+              trailing: store.currency == code ? Icon(Icons.check, color: colors.accent) : null,
+              onTap: () => Navigator.pop(context, code),
+            ),
+        ],
+      );
+    }),
+  );
+  if (picked != null) store.setCurrency(picked);
+}
+
 class _CurrencyRow extends StatelessWidget {
   final AppStore store;
   const _CurrencyRow({required this.store});
@@ -373,36 +417,7 @@ class _CurrencyRow extends StatelessWidget {
         ? t.t('money.currencyAuto', {'code': store.effectiveCurrency})
         : store.currency;
     return InkWell(
-      onTap: () async {
-        final picked = await showAppSheet<String>(
-          context,
-          Builder(builder: (context) {
-            final colors = AppTheme.of(context).colors;
-            final codes = ['auto', ...currencies.keys];
-            return ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-              children: [
-                const Center(child: SheetHandle()),
-                SheetHeader(title: t.t('money.currency'), onClose: () => Navigator.pop(context), closeLabel: t.t('a11y.close')),
-                for (final code in codes)
-                  ListTile(
-                    dense: true,
-                    title: Text(
-                      code == 'auto'
-                          ? t.t('money.currencyAuto', {'code': store.effectiveCurrencyAuto})
-                          : '$code  ${currencies[code]!.symbol}',
-                      style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, color: colors.text),
-                    ),
-                    trailing: store.currency == code ? Icon(Icons.check, color: colors.accent) : null,
-                    onTap: () => Navigator.pop(context, code),
-                  ),
-              ],
-            );
-          }),
-        );
-        if (picked != null) store.setCurrency(picked);
-      },
+      onTap: () => showCurrencyPicker(context, store),
       child: Container(
         constraints: const BoxConstraints(minHeight: 54),
         padding: const EdgeInsets.symmetric(horizontal: 14),
