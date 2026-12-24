@@ -7,7 +7,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/note_calc.dart';
 import '../core/share_content.dart';
+import '../core/platform.dart';
 import '../core/store.dart';
+import '../core/version.dart';
 import '../services/home_widget.dart';
 import '../services/notifications.dart';
 import '../services/share_image.dart';
@@ -15,6 +17,7 @@ import '../theme/app_theme.dart';
 import '../screens/onboarding_screen.dart';
 import 'common.dart';
 import 'desktop_page.dart';
+import 'update_dialog.dart';
 
 const String termsUrl = 'https://telegra.ph/T%C3%A9rminos-de-Uso--Notelink-10-25';
 const String privacyUrl = 'https://telegra.ph/Pol%C3%ADtica-de-Privacidad--Notelink-10-25';
@@ -183,6 +186,18 @@ class _SettingsSheet extends StatelessWidget {
                           navigator.push(appRoute<void>(const OnboardingScreen(replay: true)));
                         },
                       ),
+                      if (isDesktop) ...[
+                        _divider(colors),
+                        _ActionRow(
+                          icon: Icons.system_update_alt,
+                          label: t.t('updates.check'),
+                          onTap: () {
+                            final rootContext = Navigator.of(context).context;
+                            Navigator.pop(context);
+                            checkForUpdates(rootContext, manual: true);
+                          },
+                        ),
+                      ],
                       _divider(colors),
                       _ActionRow(
                         icon: Icons.info_outline,
@@ -206,7 +221,7 @@ class _SettingsSheet extends StatelessWidget {
                             ),
                             const Spacer(),
                             Text(
-                              'v1.4.0',
+                              'v$appVersion',
                               style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 11, color: colors.textSecondary),
                             ),
                           ],
