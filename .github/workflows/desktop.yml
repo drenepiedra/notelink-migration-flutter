@@ -90,6 +90,31 @@ jobs:
           $app.CloseMainWindow() | Out-Null
           if (-not $app.WaitForExit(15000)) { throw 'The window did not close' }
 
+      - name: Update the installed app from itself
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $env:NOTELINK_SETUP = (Get-Item build\installer\*.exe).FullName
+          flutter build windows --release -t tool/update_check.dart
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # The update has to put this file back and open the app again.
+          $dir = "$env:LOCALAPPDATA\Programs\NoteLink"
+          Remove-Item "$dir\data\app.so"
+          Start-Process build\windows\x64\runner\Release\NoteLink.exe -Wait
+          $log = "$env:TEMP\notelink_update_check.txt"
+          if (Test-Path $log) { Get-Content $log; throw 'The update did not start' }
+          $app = $null
+          for ($i = 0; $i -lt 60 -and -not $app; $i++) {
+            Start-Sleep 2
+            $app = Get-Process NoteLink -ErrorAction SilentlyContinue | Where-Object Path -eq "$dir\NoteLink.exe"
+          }
+          if (-not $app) { throw 'The app did not open after the update' }
+          if (-not (Test-Path "$dir\data\app.so")) { throw 'The update did not replace the files' }
+          Start-Sleep 5
+          $app.Refresh()
+          if ($app.HasExited) { throw 'The updated app closed by itself' }
+          $app.CloseMainWindow() | Out-Null
+
       - uses: actions/upload-artifact@v4
         with:
           name: NoteLink-windows

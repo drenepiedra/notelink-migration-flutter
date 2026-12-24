@@ -43,3 +43,11 @@ Name: "{autodesktop}\NoteLink"; Filename: "{app}\NoteLink.exe"; Tasks: desktopic
 
 [Run]
 Filename: "{app}\NoteLink.exe"; Description: "{cm:LaunchProgram,NoteLink}"; Flags: nowait postinstall skipifsilent
+; The app updates itself with /SILENT /RELAUNCH=1 (lib/services/updates.dart).
+Filename: "{app}\NoteLink.exe"; Flags: nowait skipifnotsilent; Check: Relaunch
+
+[Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;

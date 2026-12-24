@@ -34,8 +34,24 @@ Requiere Windows 10 (1809) o posterior, o macOS 12 o posterior.
   disco con el OCR del sistema, el dictado es el del sistema (Win + H / Dictado de
   macOS) y la copia de seguridad y el CSV se guardan con «Guardar como».
 - Las notas no se sincronizan con el teléfono: se pasan con la copia de seguridad.
+- Al abrirse (y cada 12 horas) la app mira si la landing publica una versión más
+  nueva y, si la hay, lo dice en una ventana pequeña. En Windows se descarga e
+  instala sola; en Mac el navegador descarga el `.dmg` y la app explica los pasos.
+  También está en Ajustes → Buscar actualizaciones.
 - Los instaladores no llevan firma comercial, así que Windows y macOS avisan la
   primera vez que se abren.
+
+## Publicar una versión
+
+Android, Windows y Mac salen siempre juntos y con el mismo número:
+
+1. Sube `version` en `pubspec.yaml` y `appVersion` en `lib/core/version.dart`
+   (una prueba comprueba que coinciden).
+2. Compila el APK y toma los instaladores del flujo **Desktop**.
+3. En `notelink-landing`, `node scripts/release.mjs <versión> …` pone los tres en la
+   página y actualiza `version.json`, el archivo que leen las apps de escritorio. No
+   acepta publicar uno sin los otros.
+4. Al fusionar en `main` la página se publica y las apps de Windows y Mac avisan.
 
 ## Publicar en Play Store
 
