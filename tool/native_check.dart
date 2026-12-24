@@ -48,6 +48,13 @@ Future<File> _samplePhoto() async {
     write(rows[i].$2, 640, 80.0 + i * 110);
   }
   final image = await recorder.endRecording().toImage(900, 460);
+  // Tells a machine that cannot draw from one that cannot read.
+  final pixels = (await image.toByteData())!.buffer.asUint8List();
+  var dark = 0;
+  for (var i = 0; i < pixels.length; i += 4) {
+    if (pixels[i] < 128) dark++;
+  }
+  _report('sample photo', dark > 1000, '$dark dark pixels');
   final png = await image.toByteData(format: ui.ImageByteFormat.png);
   final file = File('${Directory.systemTemp.path}${Platform.pathSeparator}notelink_sample.png');
   return file.writeAsBytes(png!.buffer.asUint8List());
