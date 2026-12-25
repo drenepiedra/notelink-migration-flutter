@@ -20,7 +20,7 @@ import 'desktop_page.dart';
 import 'update_dialog.dart';
 
 const String termsUrl = 'https://telegra.ph/T%C3%A9rminos-de-Uso--Notelink-10-25';
-const String privacyUrl = 'https://telegra.ph/Pol%C3%ADtica-de-Privacidad--Notelink-10-25';
+const String privacyUrl = 'https://drenepiedra.github.io/notelink-landing/docs/privacy-policy.html';
 
 Future<void> showSettingsSheet(BuildContext context) {
   return showAppSheet(
