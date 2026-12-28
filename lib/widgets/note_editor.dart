@@ -21,6 +21,7 @@ import 'common.dart';
 import 'desktop_page.dart';
 import 'expense_sheets.dart';
 import 'line_menu.dart';
+import 'tip_card.dart';
 import '../core/expense_summary.dart';
 
 part 'note_editor_rows.dart';
@@ -825,14 +826,28 @@ class NoteEditorState extends State<NoteEditor> {
     final trailing = lastEmpty ? spare : (spare < 1 ? 1 : spare);
     final modern = widget.modernOverride ?? theme.modern;
 
+    // At most one tip, right below the last line: first how a note works and,
+    // once it has a few lines, what else a line can do.
+    final tip = widget.selectionMode || store.selectedTab != widget.noteId
+        ? null
+        : store.pendingTips.contains('firstNote')
+            ? 'firstNote'
+            : store.pendingTips.contains('commands') && note.lines.length >= 7
+                ? 'commands'
+                : null;
+    final tipRows = tip == null ? 0 : 1;
+
     Widget buildList(double side) => ListView.builder(
       controller: _scroll,
       padding: EdgeInsets.symmetric(horizontal: side, vertical: modern ? 4 : 0),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: note.lines.length + trailing,
+      itemCount: note.lines.length + tipRows + trailing,
       itemBuilder: (context, itemIndex) {
+        if (tip != null && itemIndex == note.lines.length) {
+          return TipCard(key: ValueKey('tip-$tip'), id: tip);
+        }
         if (itemIndex >= note.lines.length) {
-          final number = note.lines.length + (itemIndex - note.lines.length) + 1;
+          final number = itemIndex - tipRows + 1;
           return _TrailingRow(
             number: number,
             modern: modern,

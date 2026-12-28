@@ -15,7 +15,7 @@ historial). Se generan en local con `flutter build apk --release` /
 `flutter build appbundle --release` y, si se quieren compartir, se suben como
 **GitHub Release**.
 
-Versión: `versionName 1.2.0` / `versionCode 63`. Firmado con la **upload key**
+Versión: `versionName 1.3.0` / `versionCode 64`. Firmado con la **upload key**
 del proyecto original, no con la clave de depuración.
 
 ## App de escritorio (Windows y Mac)
@@ -28,7 +28,7 @@ Requiere Windows 10 (1809) o posterior, o macOS 12 o posterior.
 
 - En Windows también se puede compilar en local (Visual Studio con «Desarrollo para
   el escritorio con C++»): `flutter build windows --release` y luego
-  `iscc /DAppVersion=1.2.0 windows\installer\notelink.iss` (Inno Setup 6).
+  `iscc /DAppVersion=1.3.0 windows\installer\notelink.iss` (Inno Setup 6).
 - Diferencias con el teléfono: el menú queda fijo a la izquierda en ventanas anchas,
   hay atajos de teclado (Comandos → Atajos de teclado), el escáner lee una foto del
   disco con el OCR del sistema, el dictado es el del sistema (Win + H / Dictado de
