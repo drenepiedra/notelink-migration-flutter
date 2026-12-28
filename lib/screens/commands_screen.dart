@@ -1,6 +1,9 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/platform.dart';
 import '../core/store.dart';
 import '../theme/app_theme.dart';
 
@@ -13,6 +16,13 @@ class CommandsScreen extends StatelessWidget {
     final t = store.strings;
     final colors = AppTheme.of(context).colors;
     final rows = [
+      if (isDesktop)
+        (
+          code: Platform.isMacOS ? '⌘' : 'Ctrl',
+          title: t.t('commands.shortcutsTitle'),
+          text: t.t('commands.shortcutsText', {'m': Platform.isMacOS ? '⌘' : 'Ctrl'}),
+          example: t.t('commands.shortcutsExample'),
+        ),
       (code: 'Aa', title: t.t('commands.freeTitle'), text: t.t('commands.freeText'), example: t.t('commands.freeExample')),
       (code: '#', title: t.t('commands.tagTitle'), text: t.t('commands.tagText'), example: t.t('commands.tagExample')),
       (code: '↵', title: t.t('commands.splitTitle'), text: t.t('commands.splitText'), example: t.t('commands.splitExample')),

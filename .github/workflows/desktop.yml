@@ -1,0 +1,179 @@
+name: Desktop
+
+# Builds the Windows and Mac apps, each on its own system. The installers are
+# in the "Artifacts" section of every run.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths-ignore:
+      - 'android/**'
+      - 'docs/**'
+      - '**.md'
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.47.7
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - &flutter
+        name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - &packages
+        name: Get packages
+        # The lock file points to a mirror of pub.dev; same packages and hashes.
+        run: |
+          sed -i.bak 's#pub.flutter-io.cn#pub.dev#' pubspec.lock && rm pubspec.lock.bak
+          flutter pub get --enforce-lockfile
+          echo "APP_VERSION=$(sed -nE 's/^version: *([0-9.]+).*/\1/p' pubspec.yaml)" >> "$GITHUB_ENV"
+
+      - name: Check the native parts
+        run: |
+          flutter build windows --release -t tool/native_check.dart
+          code=0
+          ./build/windows/x64/runner/Release/NoteLink.exe || code=$?
+          cat "$(cygpath "$TEMP")/notelink_check.txt"
+          exit $code
+
+      - name: Build
+        run: flutter build windows --release
+
+      - name: Add the Visual C++ runtime
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory | Sort-Object FullName | Select-Object -Last 1
+          foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+            Copy-Item "$($crt.FullName)\$dll" build\windows\x64\runner\Release -ErrorAction Stop
+          }
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DAppVersion=$env:APP_VERSION" windows\installer\notelink.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Install it and take a picture
+        shell: pwsh
+        run: |
+          $setup = Get-Item build\installer\*.exe
+          Start-Process $setup.FullName '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\NoteLink\NoteLink.exe"
+          $app = Start-Process $exe -PassThru
+          Start-Sleep 12
+          $app.Refresh()
+          if ($app.HasExited) { throw "The app closed by itself ($($app.ExitCode))" }
+          Start-Process $exe -Wait
+          if ((Get-Process NoteLink).Count -ne 1) { throw 'A second copy was left open' }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$pwd\build\windows.png")
+          $app.CloseMainWindow() | Out-Null
+          if (-not $app.WaitForExit(15000)) { throw 'The window did not close' }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NoteLink-windows
+          path: build/installer/*.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: picture-windows
+          path: build/windows.png
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - *flutter
+      - *packages
+
+      - name: Check the native parts
+        run: |
+          flutter build macos --release -t tool/native_check.dart
+          build/macos/Build/Products/Release/NoteLink.app/Contents/MacOS/NoteLink
+
+      - name: Build
+        run: |
+          flutter build macos --release
+          lipo -archs build/macos/Build/Products/Release/NoteLink.app/Contents/MacOS/NoteLink
+          codesign --verify --deep --strict build/macos/Build/Products/Release/NoteLink.app
+
+      - name: Build the disk image
+        run: |
+          mkdir -p build/dmg build/installer
+          cp -R build/macos/Build/Products/Release/NoteLink.app build/dmg/
+          ln -s /Applications build/dmg/Applications
+          hdiutil create -volname NoteLink -srcfolder build/dmg -ov -format UDZO "build/installer/NoteLink-$APP_VERSION-mac.dmg"
+
+      - name: Open it and take a picture
+        run: |
+          hdiutil attach -quiet -mountpoint /tmp/nl "build/installer/NoteLink-$APP_VERSION-mac.dmg"
+          cp -R /tmp/nl/NoteLink.app /Applications/
+          open /Applications/NoteLink.app
+          sleep 12
+          pgrep -x NoteLink
+          screencapture -x build/macos.png || true
+          osascript -e 'quit app "NoteLink"' || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NoteLink-mac
+          path: build/installer/*.dmg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: picture-mac
+          path: build/macos.png
+
+  # Leaves the installers in a draft release, which only the owners of the
+  # repository can see until someone publishes it.
+  draft:
+    needs: [windows, macos]
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - name: Update the draft
+        run: |
+          name=$(basename files/*-windows.exe -windows.exe)
+          tag="desktop-v${name#NoteLink-}"
+          state=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$state" = false ]; then
+            echo "$tag is already published: raise the version to make a new draft."
+            exit 0
+          fi
+          if [ "$state" = none ]; then
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "NoteLink ${name#NoteLink-} para Windows y Mac" --notes "Instaladores de escritorio."
+          fi
+          find files -type f -print0 | xargs -0 gh release upload "$tag" --clobber

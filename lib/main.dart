@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,11 +7,13 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 
+import 'core/platform.dart';
 import 'core/store.dart';
 import 'screens/home_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'services/notifications.dart';
 import 'theme/app_theme.dart';
+import 'widgets/desktop_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,6 +26,15 @@ Future<void> main() async {
     unawaited(NotificationService.sync(store.calendarEntries, store.strings));
   } catch (_) {
     // Notifications are optional; never block startup.
+  }
+  if (isDesktop) {
+    // Closing the window right after typing must not lose the last change.
+    AppLifecycleListener(
+      onExitRequested: () async {
+        await store.flush();
+        return AppExitResponse.exit;
+      },
+    );
   }
   runApp(
     ChangeNotifierProvider.value(
@@ -93,7 +105,9 @@ class _AppGate extends StatelessWidget {
       duration: const Duration(milliseconds: 220),
       child: store.hasSeenOnboarding
           ? const HomeScreen(key: ValueKey('home'))
-          : const OnboardingScreen(key: ValueKey('onboarding')),
+          : isDesktop
+              ? const DesktopPage(key: ValueKey('onboarding'), maxWidth: 520, child: OnboardingScreen())
+              : const OnboardingScreen(key: ValueKey('onboarding')),
     );
   }
 }

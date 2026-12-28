@@ -8,14 +8,17 @@ import '../core/evaluator.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/note_calc.dart';
+import '../core/platform.dart';
 import '../core/share_content.dart';
 import '../core/store.dart';
 import '../core/time_utils.dart';
 import '../screens/commands_screen.dart';
+import '../services/desktop_bridge.dart';
 import '../services/share_image.dart';
 import '../services/voice_input.dart';
 import '../theme/app_theme.dart';
 import 'common.dart';
+import 'desktop_page.dart';
 import 'expense_sheets.dart';
 import 'line_menu.dart';
 import '../core/expense_summary.dart';
@@ -49,6 +52,8 @@ class NoteEditor extends StatefulWidget {
 }
 
 class NoteEditorState extends State<NoteEditor> {
+  static const double _maxLineWidth = 960;
+
   final Map<String, TextEditingController> _controllers = {};
   final Map<String, FocusNode> _focusNodes = {};
   final Map<String, GlobalKey> _rowKeys = {};
@@ -136,6 +141,13 @@ class NoteEditorState extends State<NoteEditor> {
         }
       });
       node.onKeyEvent = (node, event) {
+        if (isDesktop && event is! KeyUpEvent) {
+          final down = event.logicalKey == LogicalKeyboardKey.arrowDown;
+          final up = event.logicalKey == LogicalKeyboardKey.arrowUp;
+          if ((down || up) && !isCommentLine(line.text) && _plainKeyPress()) {
+            return _moveToLine(line.id, down ? 1 : -1) ? KeyEventResult.handled : KeyEventResult.ignored;
+          }
+        }
         if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.backspace) {
           final controller = _controllers[line.id];
           if (controller != null && controller.text.isEmpty && line.isText && !line.pinned) {
@@ -155,6 +167,39 @@ class NoteEditorState extends State<NoteEditor> {
       };
       return node;
     });
+  }
+
+  bool _plainKeyPress() {
+    final keyboard = HardwareKeyboard.instance;
+    return !keyboard.isShiftPressed &&
+        !keyboard.isControlPressed &&
+        !keyboard.isMetaPressed &&
+        !keyboard.isAltPressed;
+  }
+
+  /// Up/Down arrows on a physical keyboard go to the closest editable line,
+  /// keeping the column like any text editor.
+  bool _moveToLine(String fromId, int step) {
+    final note = context.read<AppStore>().noteById(widget.noteId);
+    if (note == null) return false;
+    final hidden = hiddenLineIds(note.lines);
+    final from = note.lines.indexWhere((l) => l.id == fromId);
+    if (from < 0) return false;
+    for (var i = from + step; i >= 0 && i < note.lines.length; i += step) {
+      final target = note.lines[i];
+      if (!target.isText || target.pinned || hidden.contains(target.id)) continue;
+      final column = _controllers[fromId]?.selection.extentOffset ?? 0;
+      _controllerFor(target).selection =
+          TextSelection.collapsed(offset: column.clamp(0, target.text.length));
+      final node = _focusNodes[target.id];
+      if (node?.context != null) {
+        node!.requestFocus();
+      } else {
+        _focusLineLater(target.id);
+      }
+      return true;
+    }
+    return false;
   }
 
   GlobalKey _rowKey(String lineId) => _rowKeys.putIfAbsent(lineId, () => GlobalKey());
@@ -692,6 +737,14 @@ class NoteEditorState extends State<NoteEditor> {
   Future<void> dictateExpense() async {
     final store = context.read<AppStore>();
     final t = store.strings;
+    if (isDesktop) {
+      // The system dictation types straight into the focused line.
+      focusNewExpenseLine();
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      final started = await DesktopBridge.startDictation();
+      if (!started && mounted) _toast(t.t('money.voiceUnavailable'));
+      return;
+    }
     String? text;
     try {
       text = await VoiceInput.listen(language: store.language, prompt: t.t('money.voiceListening'));
@@ -772,9 +825,9 @@ class NoteEditorState extends State<NoteEditor> {
     final trailing = lastEmpty ? spare : (spare < 1 ? 1 : spare);
     final modern = widget.modernOverride ?? theme.modern;
 
-    final list = ListView.builder(
+    Widget buildList(double side) => ListView.builder(
       controller: _scroll,
-      padding: modern ? const EdgeInsets.symmetric(vertical: 4) : EdgeInsets.zero,
+      padding: EdgeInsets.symmetric(horizontal: side, vertical: modern ? 4 : 0),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       itemCount: note.lines.length + trailing,
       itemBuilder: (context, itemIndex) {
@@ -932,6 +985,9 @@ class NoteEditorState extends State<NoteEditor> {
                                         key: ValueKey('field-${line.id}'),
                                         controller: controller,
                                         focusNode: node,
+                                        // Moving between lines must never leave a whole
+                                        // line selected, or the next key would erase it.
+                                        selectAllOnFocus: isDesktop ? false : null,
                                         readOnly: locked || widget.selectionMode,
                                         canRequestFocus: !locked,
                                         showCursor: !locked,
@@ -1114,12 +1170,19 @@ class NoteEditorState extends State<NoteEditor> {
       },
     );
 
+    // In a very wide window the amounts would end up far from their text.
+    final list = isDesktop
+        ? LayoutBuilder(
+            builder: (context, box) => buildList(((box.maxWidth - _maxLineWidth) / 2).clamp(0, double.infinity)),
+          )
+        : buildList(0);
+
     final summary = SummaryBar(calc: calc, showCents: store.showCents, modern: modern);
     final keys = QuickKeys(
       modern: modern,
       onInsert: _insertAtCursor,
       onVoice: widget.selectionMode ? null : dictateExpense,
-      onHelp: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CommandsScreen())),
+      onHelp: () => Navigator.of(context).push(appRoute(const CommandsScreen())),
     );
 
     if (modern) {

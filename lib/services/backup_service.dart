@@ -2,10 +2,11 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../core/models.dart';
 import '../core/store.dart';
+import '../theme/app_theme.dart' show paletteIds;
+import 'save_file.dart';
 
 const String backupApp = 'notelink';
 const int backupVersion = 1;
@@ -122,9 +123,7 @@ Map<String, dynamic> _parseSnapshot(Map<String, dynamic> raw) {
         ? (raw['appearance'] ?? 'classic').toString()
         : 'classic';
     final theme = (raw['colorTheme'] ?? raw['proTheme'] ?? 'auto').toString();
-    final colorTheme = ['auto', 'light', 'dark', 'dimmed', 'contrast', 'sepia', 'ocean'].contains(theme)
-        ? theme
-        : 'auto';
+    final colorTheme = paletteIds.contains(theme) ? theme : 'auto';
     final noteIds = notes.map((n) => n.id).toSet();
     final activeNoteId = (raw['activeNoteId'] ?? notes.first.id).toString();
     final selectedTab = (raw['selectedTab'] ?? notes.first.id).toString();
@@ -147,6 +146,16 @@ Map<String, dynamic> _parseSnapshot(Map<String, dynamic> raw) {
       'appearance': appearance,
       'colorTheme': colorTheme,
       'hasSeenOnboarding': true,
+      // The store validates these when it loads them.
+      for (final key in const [
+        'currency',
+        'numberFormat',
+        'monthlyBudget',
+        'categoryBudgets',
+        'categoryOverrides',
+        'shownBudgetAlerts',
+      ])
+        if (raw[key] != null) key: raw[key],
     };
   } catch (e) {
     if (e is BackupException) rethrow;
@@ -154,18 +163,11 @@ Map<String, dynamic> _parseSnapshot(Map<String, dynamic> raw) {
   }
 }
 
-Future<void> shareBackupFile(String contents, String filename) async {
-  final bytes = Uint8List.fromList(utf8.encode(contents));
-  final file = XFile.fromData(bytes, mimeType: 'application/json', name: filename);
-  await SharePlus.instance.share(
-    ShareParams(
-      files: [file],
-      fileNameOverrides: [filename],
-      subject: filename,
-      title: filename,
-    ),
-  );
-}
+Future<bool> deliverBackupFile(String contents, String filename) => deliverFile(
+      Uint8List.fromList(utf8.encode(contents)),
+      name: filename,
+      mimeType: 'application/json',
+    );
 
 Future<String?> pickBackupText() async {
   final file = await FilePicker.pickFile(type: FileType.any);

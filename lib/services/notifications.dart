@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
@@ -30,6 +32,17 @@ class NotificationService {
     try {
       const settings = InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        // Permission is asked when the user turns on the first reminder.
+        macOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
+        windows: WindowsInitializationSettings(
+          appName: 'NoteLink',
+          appUserModelId: 'DannStone.NoteLink',
+          guid: '6f0c1a52-9d0e-4f53-8a57-2f6b1c3e7d94',
+        ),
       );
       await _plugin.initialize(settings: settings);
     } catch (_) {
@@ -40,6 +53,11 @@ class NotificationService {
   static Future<bool> requestPermission() async {
     await initialize();
     try {
+      if (Platform.isWindows) return true;
+      if (Platform.isMacOS) {
+        final mac = _plugin.resolvePlatformSpecificImplementation<MacOSFlutterLocalNotificationsPlugin>();
+        return await mac?.requestPermissions(alert: true, sound: true) ?? false;
+      }
       final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       final granted = await android?.requestNotificationsPermission();
       return granted ?? false;
@@ -51,6 +69,11 @@ class NotificationService {
   static Future<bool> hasPermission() async {
     await initialize();
     try {
+      if (Platform.isWindows) return true;
+      if (Platform.isMacOS) {
+        final mac = _plugin.resolvePlatformSpecificImplementation<MacOSFlutterLocalNotificationsPlugin>();
+        return (await mac?.checkPermissions())?.isEnabled ?? false;
+      }
       final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       return await android?.areNotificationsEnabled() ?? false;
     } catch (_) {
@@ -120,6 +143,8 @@ class NotificationService {
                 importance: Importance.defaultImportance,
                 priority: Priority.defaultPriority,
               ),
+              macOS: const DarwinNotificationDetails(),
+              windows: const WindowsNotificationDetails(),
             ),
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
             payload: '$_payloadPrefix${entry.id}',
