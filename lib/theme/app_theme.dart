@@ -160,7 +160,93 @@ class AppColors {
       ]);
 }
 
+/// "Lila": the default light theme. Cool gray paper, one accent color and
+/// everything else quiet, so the numbers stand out.
 const lightColors = AppColors(
+  bg: Color(0xFFEFF1F5),
+  proBg: Color(0xFFE6E9EF),
+  surface: Color(0xFFE6E9EF),
+  keyBar: Color(0xFFE6E9EF),
+  text: Color(0xFF4C4F69),
+  textSecondary: Color(0xFF6C6F85),
+  textBody: Color(0xFF5C5F77),
+  divider: Color(0xFFDCE0E8),
+  border: Color(0xFFCCD0DA),
+  accent: Color(0xFF8839EF),
+  accentSoft: Color(0xFFE8DDFB),
+  accentSoftText: Color(0xFF6A1FCC),
+  income: Color(0xFF2E7D1F),
+  totalDot: Color(0xFF8839EF),
+  totalTint: Color(0xFFE8DDFB),
+  chipText: Color(0xFF8839EF),
+  thumbLetter: Color(0xFF1F2328),
+  activeRow: Color(0xFFE6E9EF),
+  danger: Color(0xFFD20F39),
+  white: Color(0xFFFFFFFF),
+  card: Color(0xFFF7F8FA),
+  scrim: Color(0x471E1E2E),
+  priceSheetScrim: Color(0x331E1E2E),
+  menuDivider: Color(0xFFDCE0E8),
+);
+
+/// "Noche": the default dark theme.
+const darkColors = AppColors(
+  bg: Color(0xFF1E1E2E),
+  proBg: Color(0xFF181825),
+  surface: Color(0xFF28283A),
+  keyBar: Color(0xFF181825),
+  text: Color(0xFFCDD6F4),
+  textSecondary: Color(0xFF9399B2),
+  textBody: Color(0xFFBAC2DE),
+  divider: Color(0xFF2A2B3C),
+  border: Color(0xFF45475A),
+  accent: Color(0xFFCBA6F7),
+  accentSoft: Color(0xFF3A2F55),
+  accentSoftText: Color(0xFFCBA6F7),
+  income: Color(0xFFA6E3A1),
+  totalDot: Color(0xFFCBA6F7),
+  totalTint: Color(0xFF3A2F55),
+  chipText: Color(0xFFCBA6F7),
+  thumbLetter: Color(0xFF1F2328),
+  activeRow: Color(0xFF26263A),
+  danger: Color(0xFFF38BA8),
+  white: Color(0xFFFFFFFF),
+  card: Color(0xFF232336),
+  scrim: Color(0x99000000),
+  priceSheetScrim: Color(0x8C000000),
+  menuDivider: Color(0xFF2A2B3C),
+);
+
+/// "Ámbar": a warm light theme.
+const amberColors = AppColors(
+  bg: Color(0xFFF6F3EE),
+  proBg: Color(0xFFEEE9E1),
+  surface: Color(0xFFEEE9E1),
+  keyBar: Color(0xFFEEE9E1),
+  text: Color(0xFF4A4238),
+  textSecondary: Color(0xFF786E61),
+  textBody: Color(0xFF5E5549),
+  divider: Color(0xFFE5DED3),
+  border: Color(0xFFD6CEC1),
+  accent: Color(0xFFB65208),
+  accentSoft: Color(0xFFF6E2CF),
+  accentSoftText: Color(0xFFA84A05),
+  income: Color(0xFF4C7324),
+  totalDot: Color(0xFFD2600A),
+  totalTint: Color(0xFFF6E2CF),
+  chipText: Color(0xFFD2600A),
+  thumbLetter: Color(0xFF1F2328),
+  activeRow: Color(0xFFEEE9E1),
+  danger: Color(0xFFC0392B),
+  white: Color(0xFFFFFFFF),
+  card: Color(0xFFFBF9F5),
+  scrim: Color(0x472A241D),
+  priceSheetScrim: Color(0x332A241D),
+  menuDivider: Color(0xFFE5DED3),
+);
+
+/// "Clásico": the original NoteLink look (warm white with the brand violet).
+const classicColors = AppColors(
   bg: Color(0xFFFBFBF9),
   proBg: Color(0xFFF1F3EF),
   surface: Color(0xFFF1F3EF),
@@ -187,33 +273,6 @@ const lightColors = AppColors(
   menuDivider: Color(0xFFEDEBE6),
 );
 
-const darkColors = AppColors(
-  bg: Color(0xFF0F1113),
-  proBg: Color(0xFF0F1113),
-  surface: Color(0xFF1A1D21),
-  keyBar: Color(0xFF1E2226),
-  text: Color(0xFFEDEFF1),
-  textSecondary: Color(0xFF9AA3AD),
-  textBody: Color(0xFFC4CAD2),
-  divider: Color(0xFF262B31),
-  border: Color(0xFF343B43),
-  accent: Color(0xFF8A76FF),
-  accentSoft: Color(0xFF241A4A),
-  accentSoftText: Color(0xFFB9ACFF),
-  income: Color(0xFF4ADE80),
-  totalDot: Color(0xFFA78BFA),
-  totalTint: Color(0xFF2A2140),
-  chipText: Color(0xFFC4B5FD),
-  thumbLetter: Color(0xFF1F2328),
-  activeRow: Color(0xFF1C2831),
-  danger: Color(0xFFFF6B5E),
-  white: Color(0xFFFFFFFF),
-  card: Color(0xFF1A1D21),
-  scrim: Color(0x80000000),
-  priceSheetScrim: Color(0x8C000000),
-  menuDivider: Color(0xFF262B31),
-);
-
 class Palette {
   final String id;
   final String labelKey;
@@ -229,6 +288,9 @@ class Palette {
   final Color number;
   final Color income;
   final Color danger;
+
+  /// When set, these exact colors are used instead of the derived ones.
+  final AppColors? exact;
   const Palette({
     required this.id,
     required this.labelKey,
@@ -244,10 +306,37 @@ class Palette {
     required this.number,
     required this.income,
     required this.danger,
+    this.exact,
   });
 }
 
-const List<Palette> palettes = [
+Palette _exactPalette(String id, String labelKey, bool dark, AppColors c) => Palette(
+      id: id,
+      labelKey: labelKey,
+      dark: dark,
+      bg: c.bg,
+      card: c.card,
+      keyBar: c.keyBar,
+      chip: c.surface,
+      text: c.text,
+      muted: c.textSecondary,
+      divider: c.divider,
+      border: c.border,
+      number: c.accent,
+      income: c.income,
+      danger: c.danger,
+      exact: c,
+    );
+
+/// The themes offered first (in the menu and in Settings).
+final List<Palette> mainPalettes = [
+  _exactPalette('lila', 'settings.themeLila', false, lightColors),
+  _exactPalette('noche', 'settings.themeNoche', true, darkColors),
+  _exactPalette('ambar', 'settings.themeAmbar', false, amberColors),
+  _exactPalette('classic', 'settings.themeClassic', false, classicColors),
+];
+
+const List<Palette> _extraPalettes = [
   Palette(
     id: 'light',
     labelKey: 'settings.themeLight',
@@ -346,7 +435,11 @@ const List<Palette> palettes = [
   ),
 ];
 
-const List<String> paletteIds = ['auto', 'light', 'dark', 'dimmed', 'contrast', 'sepia', 'ocean'];
+final List<Palette> palettes = [...mainPalettes, ..._extraPalettes];
+
+final List<String> paletteIds = ['auto', ...palettes.map((p) => p.id)];
+
+bool isDarkPalette(String id) => getPalette(id)?.dark ?? false;
 
 Palette? getPalette(String id) {
   if (id == 'auto') return null;
@@ -359,7 +452,7 @@ Palette? getPalette(String id) {
 /// Builds a complete, self-consistent palette. Keeping every token derived
 /// from the palette (instead of mixing it with the light/dark base) is what
 /// makes switching themes reliable: no leftover colors from the previous mode.
-AppColors paletteColors(Palette p) => AppColors(
+AppColors paletteColors(Palette p) => p.exact ?? AppColors(
       bg: p.bg,
       proBg: p.bg,
       surface: p.chip,

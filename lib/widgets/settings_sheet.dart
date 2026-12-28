@@ -129,7 +129,7 @@ class _SettingsSheet extends StatelessWidget {
                                 ),
                               ],
                             ),
-                            if (store.appearance == 'pro') ...[
+                            ...[
                               const SizedBox(height: 14),
                               Row(
                                 children: [
@@ -217,7 +217,7 @@ class _SettingsSheet extends StatelessWidget {
                             ),
                             const Spacer(),
                             Text(
-                              'v1.0.0',
+                              'v1.2.0',
                               style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 11, color: colors.textSecondary),
                             ),
                           ],

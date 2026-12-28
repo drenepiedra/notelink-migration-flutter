@@ -15,7 +15,7 @@ historial). Se generan en local con `flutter build apk --release` /
 `flutter build appbundle --release` y, si se quieren compartir, se suben como
 **GitHub Release**.
 
-Versión: `versionName 1.1.0` / `versionCode 62`. Firmado con la **upload key**
+Versión: `versionName 1.2.0` / `versionCode 63`. Firmado con la **upload key**
 del proyecto original, no con la clave de depuración.
 
 ## Publicar en Play Store

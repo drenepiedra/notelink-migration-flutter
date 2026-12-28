@@ -27,7 +27,7 @@ class _Gutter extends StatelessWidget {
     final colors = AppTheme.of(context).colors;
     final content = Container(
       width: 40,
-      height: 44,
+      height: modern ? 44 : 38,
       alignment: Alignment.centerRight,
       padding: const EdgeInsets.only(right: 10),
       child: Row(
@@ -59,9 +59,9 @@ class _Gutter extends StatelessWidget {
               '$number',
               style: TextStyle(
                 fontFamily: 'JetBrainsMono',
-                fontWeight: focused ? FontWeight.w700 : FontWeight.w500,
-                fontSize: 12,
-                color: focused ? colors.text : colors.textSecondary,
+                fontWeight: focused ? FontWeight.w700 : (modern ? FontWeight.w500 : FontWeight.w400),
+                fontSize: modern ? 12 : 11.5,
+                color: focused ? colors.text : colors.textSecondary.withValues(alpha: modern ? 1 : 0.7),
               ),
             ),
         ],
@@ -88,18 +88,15 @@ class _TrailingRow extends StatelessWidget {
     final colors = AppTheme.of(context).colors;
     final gutter = Container(
       width: 40,
-      height: 44,
+      height: modern ? 44 : 38,
       alignment: Alignment.centerRight,
       padding: const EdgeInsets.only(right: 10),
-      decoration: modern
-          ? null
-          : BoxDecoration(border: Border(right: BorderSide(color: colors.divider, width: 1))),
       child: Text(
         '$number',
         style: TextStyle(
           fontFamily: 'JetBrainsMono',
-          fontSize: 12,
-          color: colors.textSecondary,
+          fontSize: modern ? 12 : 11.5,
+          color: colors.textSecondary.withValues(alpha: modern ? 1 : 0.5),
         ),
       ),
     );
@@ -126,8 +123,7 @@ class _TrailingRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 44),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: colors.divider, width: 1))),
+        constraints: const BoxConstraints(minHeight: 38),
         child: Row(children: [gutter]),
       ),
     );
@@ -376,6 +372,64 @@ class SummaryBar extends StatelessWidget {
     final negative = calc.balance != null && calc.balance! < 0;
     final spentNegative = calc.spent != null && calc.spent! < 0;
     final incomeNegative = calc.income != null && calc.income! < 0;
+    if (!modern) {
+      TextStyle label() => TextStyle(
+            fontFamily: 'JetBrainsMono',
+            fontSize: 10.5,
+            letterSpacing: 0.6,
+            color: colors.textSecondary,
+          );
+      TextStyle value(Color color, {bool bold = false}) => TextStyle(
+            fontFamily: 'JetBrainsMono',
+            fontSize: 12.5,
+            fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+            color: color,
+          );
+      Widget pair(String name, String amount, Color color, {bool bold = false}) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(name.toUpperCase(), style: label()),
+              const SizedBox(width: 6),
+              Text(amount, style: value(color, bold: bold)),
+            ],
+          );
+      return Container(
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: colors.keyBar,
+          border: Border(top: BorderSide(color: colors.divider, width: 1), bottom: BorderSide(color: colors.divider, width: 1)),
+        ),
+        child: LayoutBuilder(
+          builder: (context, box) => FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: box.maxWidth),
+            child: IntrinsicWidth(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                pair(t.t('summary.spent'), formatCurrency(calc.spent ?? 0, calc.currency, showCents),
+                    spentNegative ? colors.danger : colors.text),
+                if (calc.income != null) ...[
+                  const SizedBox(width: 14),
+                  pair(t.t('summary.income'), formatCurrency(calc.income!, calc.currency, showCents),
+                      incomeNegative ? colors.danger : colors.income),
+                ],
+                if (calc.balance != null) const SizedBox(width: 14),
+                if (calc.balance != null)
+                  pair(t.t('summary.balance'), formatCurrency(calc.balance!, calc.currency, showCents),
+                      negative ? colors.danger : colors.accent,
+                      bold: true),
+              ],
+            ),
+            ),
+          ),
+        ),
+        ),
+      );
+    }
     final content = Container(
       constraints: const BoxConstraints(minHeight: 52),
       padding: EdgeInsets.symmetric(horizontal: modern ? 18 : 16, vertical: 6),
@@ -481,6 +535,66 @@ class QuickKeys extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppTheme.of(context).colors;
     final t = AppStrings.of(context.read<AppStore>().language);
+    if (!modern) {
+      Widget tile({required Widget child, required VoidCallback onTap, Color? color, double? width}) {
+        final box = Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Material(
+            color: color ?? colors.card,
+            borderRadius: BorderRadius.circular(8),
+            child: InkWell(
+              canRequestFocus: false,
+              borderRadius: BorderRadius.circular(8),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onTap();
+              },
+              child: SizedBox(height: 38, child: Center(child: child)),
+            ),
+          ),
+        );
+        return width == null ? Expanded(child: box) : SizedBox(width: width, child: box);
+      }
+
+      return TextFieldTapRegion(
+        child: Container(
+          color: colors.keyBar,
+          padding: const EdgeInsets.fromLTRB(8, 7, 8, 7),
+          child: Row(
+            children: [
+              for (final key in keys)
+                tile(
+                  onTap: () => onInsert(key),
+                  child: Text(
+                    key,
+                    style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 15, color: colors.text),
+                  ),
+                ),
+              if (onVoice != null)
+                tile(
+                  width: 46,
+                  color: colors.accent.withValues(alpha: 0.13),
+                  onTap: onVoice!,
+                  child: Tooltip(
+                    message: t.t('money.voice'),
+                    child: Icon(Icons.mic_none, size: 19, color: colors.accent),
+                  ),
+                ),
+              if (onHelp != null)
+                tile(
+                  width: 34,
+                  color: Colors.transparent,
+                  onTap: onHelp!,
+                  child: Tooltip(
+                    message: t.t('commands.title'),
+                    child: Icon(Icons.info_outline, size: 17, color: colors.textSecondary),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     return TextFieldTapRegion(
       child: Container(
       height: modern ? 58 : 48,
