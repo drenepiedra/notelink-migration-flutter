@@ -151,7 +151,12 @@ class _ListRow extends StatelessWidget {
           ),
           if (line.value != null) ...[
             const SizedBox(width: 10),
-            Text(
+            Container(
+              padding: line.incomeValue ? const EdgeInsets.symmetric(horizontal: 6, vertical: 1) : EdgeInsets.zero,
+              decoration: line.incomeValue
+                  ? BoxDecoration(color: incomeBadge(colors, dark), borderRadius: BorderRadius.circular(6))
+                  : null,
+              child: Text(
               line.value!,
               maxLines: 1,
               style: TextStyle(
@@ -160,8 +165,9 @@ class _ListRow extends StatelessWidget {
                     ? FontWeight.w700
                     : FontWeight.w500,
                 fontSize: 13.5,
-                color: _valueColor(line, colors, dark, single: false),
+                color: line.incomeValue ? incomeBadgeText(colors, dark) : _valueColor(line, colors, dark, single: false),
                 decoration: TextDecoration.none,
+              ),
               ),
             ),
           ],

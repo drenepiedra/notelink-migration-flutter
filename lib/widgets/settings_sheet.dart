@@ -1,12 +1,15 @@
+import 'dart:io' show Platform;
+
 import '../core/currency.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/note_calc.dart';
 import '../core/share_content.dart';
 import '../core/store.dart';
+import '../services/home_widget.dart';
+import '../services/notifications.dart';
 import '../services/share_image.dart';
 import '../theme/app_theme.dart';
 import '../screens/onboarding_screen.dart';
@@ -80,15 +83,27 @@ class _SettingsSheet extends StatelessWidget {
                       ),
                     ],
                   ),
-                  if (!theme.modern)
+                  if (!theme.modern || NotificationService.supportsDaily)
                     _Section(
                       label: t.t('settings.general'),
                       children: [
-                        _SwitchRow(
-                          label: t.t('clipboard.save'),
-                          value: store.saveLinksEnabled,
-                          onChanged: store.setSaveLinksEnabled,
-                        ),
+                        if (NotificationService.supportsDaily) _DailyReminderRow(store: store),
+                        if (Platform.isAndroid) ...[
+                          _divider(colors),
+                          _ActionRow(
+                            icon: Icons.widgets_outlined,
+                            label: t.t('widget.pin'),
+                            onTap: () => _pinWidget(context, store),
+                          ),
+                        ],
+                        if (!theme.modern) ...[
+                          if (NotificationService.supportsDaily) _divider(colors),
+                          _SwitchRow(
+                            label: t.t('clipboard.save'),
+                            value: store.saveLinksEnabled,
+                            onChanged: store.setSaveLinksEnabled,
+                          ),
+                        ],
                       ],
                     ),
                   _Section(
@@ -131,44 +146,6 @@ class _SettingsSheet extends StatelessWidget {
                                 ),
                               ],
                             ),
-                            ...[
-                              const SizedBox(height: 14),
-                              Row(
-                                children: [
-                                  Expanded(child: SectionLabel(t.t('settings.proTheme'))),
-                                  Text(
-                                    store.colorTheme == 'auto'
-                                        ? t.t('settings.proThemeAuto')
-                                        : t.t(getPalette(store.colorTheme)?.labelKey ?? 'settings.proThemeAuto'),
-                                    style: TextStyle(
-                                      fontFamily: 'Manrope',
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 11,
-                                      color: colors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 12,
-                                children: [
-                                  _ThemeSwatch(
-                                    id: 'auto',
-                                    label: t.t('settings.proThemeAuto'),
-                                    selected: store.colorTheme == 'auto',
-                                    preview: previewColors('auto', darkMode: store.darkMode),
-                                  ),
-                                  ...palettes.map((p) => _ThemeSwatch(
-                                        id: p.id,
-                                        label: t.t(p.labelKey),
-                                        selected: store.colorTheme == p.id,
-                                        preview: paletteColors(p),
-                                      )),
-                                ],
-                              ),
-                            ],
                           ],
                         ),
                       ),
@@ -229,7 +206,7 @@ class _SettingsSheet extends StatelessWidget {
                             ),
                             const Spacer(),
                             Text(
-                              'v1.3.0',
+                              'v1.4.0',
                               style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 11, color: colors.textSecondary),
                             ),
                           ],
@@ -244,6 +221,14 @@ class _SettingsSheet extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _pinWidget(BuildContext context, AppStore store) async {
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    if (await HomeWidgetService.requestPin()) return;
+    navigator.pop();
+    messenger.showSnackBar(SnackBar(content: Text(store.strings.t('widget.pinManual'))));
   }
 
   Future<void> _shareNote(BuildContext context, AppStore store) async {
@@ -343,6 +328,73 @@ class _ActionRow extends StatelessWidget {
   }
 }
 
+class _DailyReminderRow extends StatelessWidget {
+  final AppStore store;
+  const _DailyReminderRow({required this.store});
+
+  Future<void> _toggle(BuildContext context, bool enabled) async {
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    if (enabled && !await NotificationService.hasPermission() && !await NotificationService.requestPermission()) {
+      // The message would stay hidden behind the sheet.
+      navigator.pop();
+      messenger.showSnackBar(SnackBar(content: Text(store.strings.t('calendar.permissionDenied'))));
+      return;
+    }
+    store.setDailyReminder(enabled);
+  }
+
+  Future<void> _pickTime(BuildContext context) async {
+    final parts = store.dailyReminderTime.split(':').map(int.parse).toList();
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: parts[0], minute: parts[1]),
+    );
+    if (picked == null) return;
+    String two(int v) => v.toString().padLeft(2, '0');
+    store.setDailyReminder(store.dailyReminder, time: '${two(picked.hour)}:${two(picked.minute)}');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = store.strings;
+    final colors = AppTheme.of(context).colors;
+    return InkWell(
+      onTap: () => store.dailyReminder ? _pickTime(context) : _toggle(context, true),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    t.t('reminder.setting'),
+                    style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, fontSize: 15, color: colors.text),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    store.dailyReminder
+                        ? t.t('reminder.at', {'time': store.dailyReminderTime})
+                        : t.t('reminder.help'),
+                    style: TextStyle(
+                      fontFamily: 'Manrope',
+                      fontSize: 12.5,
+                      color: store.dailyReminder ? colors.accent : colors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Switch.adaptive(value: store.dailyReminder, onChanged: (value) => _toggle(context, value)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _SwitchRow extends StatelessWidget {
   final String label;
   final bool value;
@@ -387,16 +439,20 @@ Future<void> showCurrencyPicker(BuildContext context, AppStore store) async {
           const Center(child: SheetHandle()),
           SheetHeader(title: t.t('money.currency'), onClose: () => Navigator.pop(context), closeLabel: t.t('a11y.close')),
           for (final code in codes)
-            ListTile(
-              dense: true,
-              title: Text(
-                code == 'auto'
-                    ? t.t('money.currencyAuto', {'code': store.effectiveCurrencyAuto})
-                    : '$code  ${currencies[code]!.symbol}',
-                style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, color: colors.text),
+            Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                dense: true,
+                leading: CurrencyFlag(code == 'auto' ? store.effectiveCurrencyAuto : code, width: 28),
+                title: Text(
+                  code == 'auto'
+                      ? t.t('money.currencyAuto', {'code': store.effectiveCurrencyAuto})
+                      : '$code  ${currencies[code]!.symbol}',
+                  style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, color: colors.text),
+                ),
+                trailing: store.currency == code ? Icon(Icons.check, color: colors.accent) : null,
+                onTap: () => Navigator.pop(context, code),
               ),
-              trailing: store.currency == code ? Icon(Icons.check, color: colors.accent) : null,
-              onTap: () => Navigator.pop(context, code),
             ),
         ],
       );
@@ -424,13 +480,16 @@ class _CurrencyRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              flex: 2,
               child: Text(
                 t.t('money.currency'),
                 style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, fontSize: 15, color: colors.text),
               ),
             ),
-            Flexible(
+            const SizedBox(width: 8),
+            CurrencyFlag(store.effectiveCurrency, width: 22),
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.36),
               child: Text(
                 current,
                 maxLines: 1,
@@ -650,108 +709,6 @@ class _StyleCard extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ThemeSwatch extends StatelessWidget {
-  final String id;
-  final String label;
-  final bool selected;
-  final AppColors preview;
-  const _ThemeSwatch({
-    required this.id,
-    required this.label,
-    required this.selected,
-    required this.preview,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppTheme.of(context).colors;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: Tooltip(
-        message: label,
-        child: InkResponse(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            context.read<AppStore>().setColorTheme(id);
-          },
-          radius: 26,
-          child: SizedBox(
-            width: 64,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  width: 46,
-                  height: 46,
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: preview.bg,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: selected ? colors.accent : colors.border,
-                      width: selected ? 2.5 : 1,
-                    ),
-                    boxShadow: selected
-                        ? [
-                            BoxShadow(
-                              color: colors.accent.withValues(alpha: 0.24),
-                              blurRadius: 8,
-                              spreadRadius: 1,
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: preview.card,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: preview.divider, width: 0.8),
-                    ),
-                    child: Center(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 9,
-                            height: 9,
-                            decoration: BoxDecoration(color: preview.accent, shape: BoxShape.circle),
-                          ),
-                          const SizedBox(width: 3),
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(color: preview.income, shape: BoxShape.circle),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: 'Manrope',
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                    fontSize: 10,
-                    color: selected ? colors.text : colors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );

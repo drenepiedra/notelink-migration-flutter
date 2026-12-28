@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'calc_settings.dart';
 import 'currency.dart';
+import 'expense_summary.dart' show splitExpenseLine;
 import 'i18n.dart';
 import 'models.dart';
 import '../theme/app_theme.dart';
@@ -64,6 +65,11 @@ class AppStore extends ChangeNotifier {
   /// Budget alerts already shown, as 'yyyy-mm:scope:level', so each one
   /// appears once a month.
   Set<String> shownBudgetAlerts = {};
+
+  /// Optional reminder to write down the day's expenses, at 'HH:MM'. It
+  /// belongs to this device, so backups do not carry it.
+  bool dailyReminder = false;
+  String dailyReminderTime = '20:00';
 
   String? _localeCurrency;
   bool? _localeDecimalComma;
@@ -136,7 +142,11 @@ class AppStore extends ChangeNotifier {
   void _detectLocaleFormats() {
     try {
       final locale = Intl.canonicalizedLocale(Platform.localeName.split('.').first);
-      final code = NumberFormat.simpleCurrency(locale: locale).currencyName;
+      // The formatting data only knows a few regions of each language: for the
+      // others (es_CU, es_CO…) it answers with the euro of Spain.
+      final region = RegExp(r'_([A-Z]{2})$').firstMatch(locale)?.group(1);
+      final code = (region == null ? null : currencyOfCountry(region)) ??
+          NumberFormat.simpleCurrency(locale: locale).currencyName;
       if (code != null && currencies.containsKey(code)) _localeCurrency = code;
       _localeDecimalComma = NumberFormat.decimalPattern(locale).symbols.DECIMAL_SEP == ',';
     } catch (_) {
@@ -150,7 +160,9 @@ class AppStore extends ChangeNotifier {
     CalcSettings.language = language;
   }
 
-  Future<void> load() async {
+  /// With [readOnly] nothing is written, not even the first example note: the
+  /// home screen widget reads the notes while the app may be opening.
+  Future<void> load({bool readOnly = false}) async {
     language = Platform.localeName.toLowerCase().startsWith('es') ? 'es' : 'en';
     Intl.defaultLocale = language;
     _detectLocaleFormats();
@@ -161,7 +173,7 @@ class AppStore extends ChangeNotifier {
       _applyCalcSettings();
       hasHydrated = true;
       notifyListeners();
-      await _persistNow();
+      if (!readOnly) await _persistNow();
       return;
     }
     try {
@@ -275,6 +287,8 @@ class AppStore extends ChangeNotifier {
         'categoryBudgets': categoryBudgets,
         'categoryOverrides': categoryOverrides,
         'shownBudgetAlerts': shownBudgetAlerts.toList(),
+        'dailyReminder': dailyReminder,
+        'dailyReminderTime': dailyReminderTime,
       };
 
   void _fromJson(Map<String, dynamic> data) {
@@ -313,7 +327,7 @@ class AppStore extends ChangeNotifier {
     final loadedAppearance = (data['appearance'] ?? 'classic').toString();
     appearance = ['classic', 'cards', 'pro'].contains(loadedAppearance) ? loadedAppearance : 'classic';
     final loadedTheme = (data['colorTheme'] ?? data['proTheme'] ?? 'auto').toString();
-    colorTheme = paletteIds.contains(loadedTheme) ? loadedTheme : 'auto';
+    colorTheme = currentThemeId(loadedTheme);
     // Older saves could hold a dark palette while darkMode was false (or the
     // other way around), which made the app look broken after a restart.
     if (colorTheme != 'auto') darkMode = isDarkPalette(colorTheme);
@@ -336,6 +350,10 @@ class AppStore extends ChangeNotifier {
       if (data['shownBudgetAlerts'] is List)
         for (final e in data['shownBudgetAlerts'] as List) e.toString(),
     };
+    // Missing in backups: restoring one keeps this device's reminder.
+    if (data['dailyReminder'] is bool) dailyReminder = data['dailyReminder'] as bool;
+    final time = data['dailyReminderTime'];
+    if (time is String && RegExp(r'^\d{2}:\d{2}$').hasMatch(time)) dailyReminderTime = time;
     Intl.defaultLocale = language;
   }
 
@@ -548,14 +566,14 @@ class AppStore extends ChangeNotifier {
 
   /// Adds a regular text line after the last written line (before a trailing
   /// Total, keeping the title first). Used by the receipt scanner.
-  String? insertTextLine(String noteId, String text) {
+  String? insertTextLine(String noteId, String text, {String? id, int? createdAt}) {
     final note = noteById(noteId);
     if (note == null) return null;
     final newLine = NoteLine(
-      id: uid('line'),
+      id: id ?? uid('line'),
       kind: LineKind.text,
       text: text,
-      createdAt: DateTime.now().millisecondsSinceEpoch,
+      createdAt: createdAt ?? DateTime.now().millisecondsSinceEpoch,
     );
     final lastWritten = _findLastWrittenIndex(note.lines);
     var insertAt = lastWritten + 1;
@@ -843,6 +861,12 @@ class AppStore extends ChangeNotifier {
     _changed();
   }
 
+  void setDailyReminder(bool enabled, {String? time}) {
+    dailyReminder = enabled;
+    if (time != null) dailyReminderTime = time;
+    _changed();
+  }
+
   void setMonthlyBudget(double? value) {
     monthlyBudget = value != null && value > 0 ? value : null;
     shownBudgetAlerts.removeWhere((k) => k.contains(':all:'));
@@ -864,6 +888,10 @@ class AppStore extends ChangeNotifier {
     if (key.isEmpty) return;
     categoryOverrides[key] = categoryId;
     _changed();
+  }
+
+  void removeCategoryOverride(String keyword) {
+    if (categoryOverrides.remove(keyword) != null) _changed();
   }
 
   /// Records a budget alert; returns false when it was already shown.
@@ -896,6 +924,20 @@ class AppStore extends ChangeNotifier {
     }
     _changed();
     return ids;
+  }
+
+  /// Adds an expense written on the home screen widget to the active note, one
+  /// line per expense ("almuerzo 12 y taxi 8"). Its [id] is kept in the lines,
+  /// so receiving the same one twice changes nothing.
+  /// With [save] off it only changes this copy in memory.
+  void addWidgetExpense({required String id, required String text, required int createdAt, bool save = true}) {
+    final note = activeNote;
+    if (note == null || text.trim().isEmpty) return;
+    if (notes.any((n) => n.lines.any((l) => l.id == id))) return;
+    for (final (i, part) in (splitExpenseLine(text) ?? [text.trim()]).indexed) {
+      insertTextLine(note.id, part, id: i == 0 ? id : '$id-$i', createdAt: createdAt);
+    }
+    if (!save) _saveTimer?.cancel();
   }
 
   /// Transient request (not saved) to open the active note on a new line,

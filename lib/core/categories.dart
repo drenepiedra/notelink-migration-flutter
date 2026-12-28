@@ -122,7 +122,7 @@ bool _containsPhrase(String foldedText, String phrase) {
 }
 
 /// Words of a line without numbers, symbols, `#tags` and the `+`/`?` marks.
-String _wordsOf(String text) => _fold(text)
+String wordsOf(String text) => _fold(text)
     .replaceAll(RegExp(r'#\S+'), ' ')
     .replaceAll(RegExp(r'[^a-z0-9ñ\s]'), ' ')
     .replaceAll(RegExp(r'\s+'), ' ')
@@ -139,7 +139,7 @@ String stripHashTags(String text) =>
     text.replaceAll(RegExp(r'(^|\s)#[A-Za-z\u00c0-\u024f][\w\u00c0-\u024f-]*'), ' ').trim();
 
 bool hasIncomeKeyword(String text) {
-  final words = _wordsOf(text);
+  final words = wordsOf(text);
   if (words.isEmpty) return false;
   return incomeKeywords.any((k) => _containsPhrase(words, k));
 }
@@ -148,21 +148,24 @@ bool hasIncomeKeyword(String text) {
 /// grocery item and not a plural like "3 empanadas") makes a leading number
 /// read as money instead of a quantity.
 bool hasExpenseKeyword(String text) {
-  final words = _wordsOf(text);
+  final words = wordsOf(text);
   final category = _keywordCategory(words);
   if (category == null || category.id == 'groceries') return false;
   final first = words.split(' ').firstWhere((w) => w.isNotEmpty, orElse: () => '');
   return !(first.length > 3 && first.endsWith('s'));
 }
 
-ExpenseCategory? _keywordCategory(String words) {
+ExpenseCategory? _keywordCategory(String words) => _keywordMatch(words)?.category;
+
+/// The longest built-in keyword found in [words] and its category.
+({ExpenseCategory category, String keyword})? _keywordMatch(String words) {
   if (words.isEmpty) return null;
-  ExpenseCategory? best;
+  ({ExpenseCategory category, String keyword})? best;
   var bestLen = 0;
   for (final c in expenseCategories) {
     for (final k in c.keywords) {
       if (k.length > bestLen && _containsPhrase(words, k)) {
-        best = c;
+        best = (category: c, keyword: _fold(k));
         bestLen = k.length;
       }
     }
@@ -181,22 +184,40 @@ ExpenseCategory categorize(String text, {bool income = false, Map<String, String
     return ExpenseCategory('tag:${_fold(tag)}', name, name, '🏷️', const []);
   }
   if (income) return incomeCategory;
-  final words = _wordsOf(text);
-  if (overrides.isNotEmpty) {
-    for (final entry in overrides.entries) {
-      if (_containsPhrase(words, entry.key)) return categoryById(entry.value);
-    }
-  }
+  final words = wordsOf(text);
+  final learned = _learnedKey(words, overrides);
+  if (learned != null) return categoryById(overrides[learned]!);
   return _keywordCategory(words) ?? otherCategory;
 }
 
-/// The first meaningful word of a line, used as the key when the user
-/// corrects a category ("uber 12" → "uber").
-String? categoryKeyFor(String text) {
-  final words = _wordsOf(text).split(' ').where((w) => w.isNotEmpty && !RegExp(r'^\d').hasMatch(w));
+/// The longest corrected word or phrase found in a line, so "uber eats" wins
+/// over "uber" no matter which one was corrected first.
+String? _learnedKey(String words, Map<String, String> overrides) {
+  String? best;
+  for (final key in overrides.keys) {
+    if (key.length > (best?.length ?? 0) && _containsPhrase(words, key)) best = key;
+  }
+  return best;
+}
+
+/// Verbs that say money was spent, not on what ("pagué uber 12").
+const Set<String> _spendingVerbs = {
+  'pague', 'pago', 'pagar', 'gaste', 'gasto', 'compre', 'compra', 'comprar', 'costo', 'cuesta', 'di',
+  'fui', 'ayer', 'hoy', 'paid', 'pay', 'bought', 'buy', 'spent', 'cost', 'yesterday', 'today',
+};
+
+/// What to remember when the user corrects the category of a line: the word
+/// already corrected, the known word that decided the category, or the first
+/// one that says what the expense was ("pagué al carpintero 80" →
+/// "carpintero").
+String? categoryKeyFor(String text, {Map<String, String> overrides = const {}}) {
+  final folded = wordsOf(text);
+  final known = _learnedKey(folded, overrides) ?? _keywordMatch(folded)?.keyword;
+  if (known != null) return known;
+  final words = folded.split(' ').where((w) => w.isNotEmpty && !RegExp(r'^\d').hasMatch(w));
   const skip = {'de', 'del', 'la', 'el', 'en', 'con', 'para', 'por', 'y', 'a', 'al', 'un', 'una', 'the', 'of', 'for'};
   for (final w in words) {
-    if (!skip.contains(w) && w.length > 1) return w;
+    if (!skip.contains(w) && !_spendingVerbs.contains(w) && w.length > 1) return w;
   }
   return null;
 }

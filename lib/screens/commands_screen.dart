@@ -31,6 +31,7 @@ class CommandsScreen extends StatelessWidget {
       (code: '×', title: t.t('commands.quantityTitle'), text: t.t('commands.quantityText'), example: t.t('commands.quantityExample')),
       (code: '10–20', title: t.t('commands.rangeTitle'), text: t.t('commands.rangeText'), example: t.t('commands.rangeExample')),
       (code: '+', title: t.t('commands.incomeTitle'), text: t.t('commands.incomeText'), example: t.t('commands.incomeExample')),
+      (code: '◎', title: t.t('commands.goalTitle'), text: t.t('commands.goalText'), example: t.t('commands.goalExample')),
       (code: '//', title: t.t('commands.commentTitle'), text: t.t('commands.commentText'), example: t.t('commands.commentExample')),
       (code: '?', title: t.t('commands.whatIfTitle'), text: t.t('commands.whatIfText'), example: t.t('commands.whatIfExample')),
       (code: '#', title: t.t('commands.sectionTitle'), text: t.t('commands.sectionText'), example: t.t('commands.sectionExample')),

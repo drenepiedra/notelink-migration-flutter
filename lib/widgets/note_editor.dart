@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/evaluator.dart';
+import '../core/goals.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/note_calc.dart';
@@ -808,6 +809,7 @@ class NoteEditorState extends State<NoteEditor> {
     final t = store.strings;
     final linksById = {for (final link in store.links) link.id: link};
     final calc = computeNote(note, linksById);
+    final progress = calc.goals.any((g) => g != null) ? SavingsProgress.of(store.notes) : null;
     final hidden = hiddenLineIds(note.lines);
     if (store.pendingQuickAdd != null && store.selectedTab == widget.noteId) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -912,6 +914,13 @@ class NoteEditorState extends State<NoteEditor> {
           negative: negativeTotal,
           displayKind: display.kind,
         );
+        final goal = calc.goals[itemIndex];
+        final incomeAmount = display.kind == 'money' && (income || aggregate == 'income');
+        final badge = incomeAmount
+            ? incomeBadge(colors, theme.dark)
+            : total && !modern
+                ? colors.accent.withValues(alpha: theme.dark ? 0.16 : 0.11)
+                : null;
         final comment = isCommentLine(line.text);
         final locked = line.pinned;
         final notUnderstood = lineNotUnderstood(calc, line, itemIndex);
@@ -1092,7 +1101,7 @@ class NoteEditorState extends State<NoteEditor> {
                                 if (display.value != null)
                                   GestureDetector(
                                     behavior: HitTestBehavior.opaque,
-                                    onTap: widget.selectionMode || itemIndex == 0 || total
+                                    onTap: widget.selectionMode || itemIndex == 0 || total || goal != null
                                         ? null
                                         : () => showLineInsightSheet(context, noteId: widget.noteId, lineId: line.id),
                                     child: Padding(
@@ -1103,14 +1112,11 @@ class NoteEditorState extends State<NoteEditor> {
                                         child: FittedBox(
                                           fit: BoxFit.scaleDown,
                                           child: Container(
-                                            padding: total && !modern
+                                            padding: badge != null
                                                 ? const EdgeInsets.symmetric(horizontal: 7, vertical: 2)
                                                 : EdgeInsets.zero,
-                                            decoration: total && !modern
-                                                ? BoxDecoration(
-                                                    color: colors.accent.withValues(alpha: theme.dark ? 0.16 : 0.11),
-                                                    borderRadius: BorderRadius.circular(6),
-                                                  )
+                                            decoration: badge != null
+                                                ? BoxDecoration(color: badge, borderRadius: BorderRadius.circular(6))
                                                 : null,
                                             child: Text(
                                               display.value!,
@@ -1118,11 +1124,15 @@ class NoteEditorState extends State<NoteEditor> {
                                               overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
                                                 fontFamily: 'JetBrainsMono',
-                                                fontWeight: total || totalRef
+                                                fontWeight: total || totalRef || incomeAmount
                                                     ? FontWeight.w700
                                                     : (modern ? FontWeight.w500 : FontWeight.w400),
                                                 fontSize: modern ? 15 : 14.5,
-                                                color: total && !modern && !negativeTotal ? colors.accent : resultColor,
+                                                color: incomeAmount
+                                                    ? incomeBadgeText(colors, theme.dark)
+                                                    : total && !modern && !negativeTotal
+                                                        ? colors.accent
+                                                        : resultColor,
                                               ),
                                             ),
                                           ),
@@ -1162,6 +1172,13 @@ class NoteEditorState extends State<NoteEditor> {
                     ),
                   ],
                 ),
+                if (goal != null && progress != null)
+                  _GoalProgress(
+                    goal: goal,
+                    saved: progress.savedFor(goal),
+                    showCents: store.showCents,
+                    strings: t,
+                  ),
                 if (whatIf && value != null)
                   _WhatIfCard(
                     before: calc.balance,
@@ -1171,12 +1188,6 @@ class NoteEditorState extends State<NoteEditor> {
                     strings: t,
                     onAdd: () => _addWhatIf(line),
                     onDiscard: () => _discardWhatIf(line),
-                  ),
-                if (modern)
-                  Container(
-                    height: 0.7,
-                    margin: const EdgeInsets.only(left: 52, right: 16),
-                    color: colors.divider,
                   ),
               ],
             ),

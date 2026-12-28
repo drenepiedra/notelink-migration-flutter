@@ -1,6 +1,7 @@
 import 'amounts.dart';
 import 'currency.dart';
 import 'evaluator.dart';
+import 'goals.dart';
 import '../core/models.dart';
 
 class NoteCalc {
@@ -11,6 +12,10 @@ class NoteCalc {
   final List<String?> aggregateKind;
   final List<String?> currencies;
   final List<LineAnalysis?> analyses;
+
+  /// Savings goals ("meta viaje 500"). They are a plan, not money that moved,
+  /// so they have no value and never reach a total.
+  final List<SavingsGoal?> goals;
   final String? currency;
   final double? spent;
   final double? income;
@@ -24,6 +29,7 @@ class NoteCalc {
     required this.aggregateKind,
     required this.currencies,
     required this.analyses,
+    required this.goals,
     required this.currency,
     required this.spent,
     required this.income,
@@ -74,6 +80,7 @@ NoteCalc computeNote(Note note, Map<String, SavedLink> linksById) {
   final aggregateKind = List<String?>.filled(n, null);
   final currencies = List<String?>.filled(n, null);
   final analyses = List<LineAnalysis?>.filled(n, null);
+  final goals = List<SavingsGoal?>.filled(n, null);
   final totals = <double>[];
   final segmentSums = <double>[];
   final segmentCounts = <int>[];
@@ -110,6 +117,7 @@ NoteCalc computeNote(Note note, Map<String, SavedLink> linksById) {
         continue;
       }
     }
+    if (line.isText && (goals[index] = parseGoal(line.text)) != null) continue;
     if (line.isText && isWhatIfLine(line.text)) {
       isWhatIf[index] = true;
       final detected = detectCurrency(line.text);
@@ -227,6 +235,7 @@ NoteCalc computeNote(Note note, Map<String, SavedLink> linksById) {
     aggregateKind: aggregateKind,
     currencies: currencies,
     analyses: analyses,
+    goals: goals,
     currency: noteCurrency,
     spent: spent,
     income: income,
@@ -271,11 +280,13 @@ double? _sumExpenseValues(List<double?> values, List<bool> isIncome, List<bool> 
 
 class LineDisplay {
   final String? value;
-  final String kind; // money | quantity | range
+  final String kind; // money | quantity | range | goal
   const LineDisplay(this.value, this.kind);
 }
 
 LineDisplay lineDisplay(NoteCalc calc, int index, bool showCents) {
+  final goal = calc.goals[index];
+  if (goal != null) return LineDisplay(formatCurrency(goal.target, goal.currency, showCents), 'goal');
   final value = calc.values[index];
   if (value != null) {
     return LineDisplay(formatCurrency(value, calc.currencies[index], showCents), 'money');

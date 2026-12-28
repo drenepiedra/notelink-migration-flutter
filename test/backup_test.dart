@@ -97,7 +97,8 @@ void main() {
     expect(store.debts.single.person, 'Ana');
     expect(store.calendarEntries.single.recurrence, 'monthly');
     expect(store.appearance, 'pro');
-    expect(store.colorTheme, 'ocean');
+    // Ocean is gone since 1.4: its closest theme takes over.
+    expect(store.colorTheme, 'noche');
     expect(store.darkMode, true);
 
     final exported = serializeBackup(store);

@@ -101,30 +101,10 @@ class _TrailingRow extends StatelessWidget {
         ),
       ),
     );
-    if (modern) {
-      // Same geometry as an editable line: number centered in a 44px row and
-      // the hairline at the bottom. Previously the divider sat in the middle
-      // of the trailing rows, creating an extra line right after the last
-      // real line (e.g. between lines 5 and 6).
-      return InkWell(
-        onTap: onTap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(height: 44, child: Row(children: [gutter])),
-            Container(
-              height: 0.7,
-              margin: const EdgeInsets.only(left: 52, right: 16),
-              color: colors.divider,
-            ),
-          ],
-        ),
-      );
-    }
     return InkWell(
       onTap: onTap,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 38),
+        constraints: BoxConstraints(minHeight: modern ? 44 : 38),
         child: Row(children: [gutter]),
       ),
     );
@@ -163,7 +143,6 @@ class LinkLineRow extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected ? colors.accentSoft : Colors.transparent,
-          border: modern ? null : Border(bottom: BorderSide(color: colors.divider, width: 1)),
         ),
         constraints: const BoxConstraints(minHeight: 64),
         child: Row(
@@ -173,9 +152,6 @@ class LinkLineRow extends StatelessWidget {
               width: 40,
               alignment: Alignment.centerRight,
               padding: const EdgeInsets.only(right: 10),
-              decoration: modern
-                  ? null
-                  : BoxDecoration(border: Border(right: BorderSide(color: colors.divider, width: 1))),
               child: selectionMode
                   ? Container(
                       width: 17,
@@ -247,6 +223,64 @@ class LinkLineRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// How far a savings goal is, right below its line.
+class _GoalProgress extends StatelessWidget {
+  final SavingsGoal goal;
+  final double saved;
+  final bool showCents;
+  final AppStrings strings;
+  const _GoalProgress({required this.goal, required this.saved, required this.showCents, required this.strings});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppTheme.of(context).colors;
+    final ratio = saved / goal.target;
+    final reached = ratio >= 1;
+    final color = reached ? colors.income : colors.accent;
+    String money(double v) => formatCurrency(v, goal.currency, showCents);
+    final String text;
+    if (reached) {
+      text = strings.t('goal.reached', {'saved': money(saved)});
+    } else if (saved <= 0) {
+      text = strings.t('goal.start', {'name': goal.key.isEmpty ? '' : '${goal.key} '});
+    } else {
+      text = strings.t('goal.progress', {'saved': money(saved), 'left': money(goal.target - saved)});
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(52, 0, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: ratio.clamp(0, 1).toDouble(),
+              minHeight: 6,
+              backgroundColor: colors.divider,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(text, style: TextStyle(fontFamily: 'Manrope', fontSize: 12, color: colors.textSecondary)),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                // Rounded down: 100 % only when the goal is really reached.
+                '${(ratio * 100 + 1e-9).floor()} %',
+                style: TextStyle(fontFamily: 'JetBrainsMono', fontWeight: FontWeight.w700, fontSize: 12, color: color),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

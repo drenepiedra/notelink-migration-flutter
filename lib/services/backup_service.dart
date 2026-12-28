@@ -5,7 +5,7 @@ import 'package:file_picker/file_picker.dart';
 
 import '../core/models.dart';
 import '../core/store.dart';
-import '../theme/app_theme.dart' show paletteIds;
+import '../theme/app_theme.dart' show currentThemeId;
 import 'save_file.dart';
 
 const String backupApp = 'notelink';
@@ -123,7 +123,7 @@ Map<String, dynamic> _parseSnapshot(Map<String, dynamic> raw) {
         ? (raw['appearance'] ?? 'classic').toString()
         : 'classic';
     final theme = (raw['colorTheme'] ?? raw['proTheme'] ?? 'auto').toString();
-    final colorTheme = paletteIds.contains(theme) ? theme : 'auto';
+    final colorTheme = currentThemeId(theme);
     final noteIds = notes.map((n) => n.id).toSet();
     final activeNoteId = (raw['activeNoteId'] ?? notes.first.id).toString();
     final selectedTab = (raw['selectedTab'] ?? notes.first.id).toString();

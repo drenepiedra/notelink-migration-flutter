@@ -29,7 +29,7 @@ bool lineNotUnderstood(NoteCalc calc, NoteLine line, int index) {
   if (index == 0 || !line.isText) return false;
   final text = line.text.trim();
   if (text.isEmpty || isCommentLine(text) || isSectionHeader(text)) return false;
-  if (calc.values[index] != null || calc.isTotal[index]) return false;
+  if (calc.values[index] != null || calc.isTotal[index] || calc.goals[index] != null) return false;
   final analysis = calc.analyses[index];
   if (analysis != null && analysis.kind != AmountKind.none) return false;
   return RegExp(r'\d').hasMatch(normalizeFreeText(text));
@@ -140,7 +140,7 @@ class _LineInsightSheet extends StatelessWidget {
   Future<void> _pickCategory(BuildContext context, AppStore store, String text) async {
     final picked = await showCategoryPicker(context);
     if (picked == null) return;
-    final key = categoryKeyFor(text);
+    final key = categoryKeyFor(text, overrides: store.categoryOverrides);
     if (key == null) return;
     store.setCategoryOverride(key, picked.id);
     if (!context.mounted) return;
