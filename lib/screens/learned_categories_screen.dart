@@ -35,7 +35,7 @@ class LearnedCategoriesScreen extends StatelessWidget {
       body: words.isEmpty
           ? Center(child: EmptyState(icon: Icons.sell_outlined, message: t.t('money.learnedEmpty')))
           : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              padding: EdgeInsets.fromLTRB(20, 4, 20, 24 + MediaQuery.paddingOf(context).bottom),
               children: [
                 Text(
                   t.t('money.learnedHelp'),

@@ -231,7 +231,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
         children: [
           // Segmented month control.
           Container(
