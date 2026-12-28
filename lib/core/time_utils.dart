@@ -40,6 +40,10 @@ String timeLabel(int timestamp, String language, {int? now}) {
 String dateLabel(int timestamp, String language) =>
     DateFormat('d MMM y', language).format(DateTime.fromMillisecondsSinceEpoch(timestamp));
 
+/// Day in numbers, as in "2/2/26" (month first in English).
+String shortDateLabel(int timestamp, String language) =>
+    DateFormat(language == 'es' ? 'd/M/yy' : 'M/d/yy').format(DateTime.fromMillisecondsSinceEpoch(timestamp));
+
 String dateLabelLong(DateTime date, String language) =>
     _capitalize(DateFormat('EEEE d MMMM', language).format(date));
 
