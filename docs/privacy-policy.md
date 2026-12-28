@@ -1,6 +1,6 @@
 # Política de Privacidad — Notelink
 
-Fecha efectiva: 18 de diciembre de 2026
+Fecha efectiva: 21 de diciembre de 2026
 Aplicación: Notelink (`com.dannstone.notelink`)
 
 ## Español
@@ -13,17 +13,21 @@ Aplicación: Notelink (`com.dannstone.notelink`)
 
 4. **Vista previa de enlaces.** Cuando la aplicación guarda un enlace, consulta esa página pública directamente desde tu teléfono (como lo haría un navegador) para mostrar su título, imagen y precio. Esa solicitud va de tu teléfono al sitio enlazado, no a nuestros servidores.
 
-5. **Cámara y escaneo de recibos.** La cámara solo se usa cuando abres la sección “Escanear recibo”. La foto del recibo se procesa en el propio dispositivo con el reconocimiento de texto sin conexión de Google ML Kit para detectar el total; la imagen temporal se elimina y no se sube, comparte ni almacena en servidores. La aplicación no accede a tu galería ni a otros archivos.
+5. **Cámara y escaneo de gastos.** La cámara solo se usa cuando abres la sección “Escanear nota”. También puedes elegir una foto con el selector del sistema; la aplicación solo recibe la foto que elijas y no tiene acceso a tu galería. La foto se procesa en el propio dispositivo con el reconocimiento de texto sin conexión de Google ML Kit para leer el texto; la imagen temporal se elimina y no se sube, comparte ni almacena en servidores.
 
-6. **Notificaciones.** Los recordatorios del calendario se programan de forma local en tu dispositivo.
+6. **Dictado por voz.** Al tocar el micrófono se abre el reconocedor de voz de tu teléfono (por ejemplo, el de Google). La aplicación no pide permiso de micrófono ni graba audio: solo recibe el texto reconocido. El reconocimiento lo hace el servicio de voz de tu teléfono según su propia política.
 
-7. **Compras.** Esta versión de Notelink es gratuita y no incluye compras, suscripciones ni verificación de compras con terceros.
+7. **Exportar a CSV.** El archivo CSV de gastos se crea en tu teléfono y solo se comparte con la aplicación que elijas en el menú de compartir.
 
-8. **Menores.** La aplicación no está dirigida a menores de 13 años.
+8. **Notificaciones.** Los recordatorios del calendario se programan de forma local en tu dispositivo.
 
-9. **Cambios.** Los cambios relevantes en esta política se reflejarán aquí con una nueva fecha efectiva.
+9. **Compras.** Esta versión de Notelink es gratuita y no incluye compras, suscripciones ni verificación de compras con terceros.
 
-10. **Contacto.** Correo de contacto: drenepiedra@gmail.com
+10. **Menores.** La aplicación no está dirigida a menores de 13 años.
+
+11. **Cambios.** Los cambios relevantes en esta política se reflejarán aquí con una nueva fecha efectiva.
+
+12. **Contacto.** Correo de contacto: drenepiedra@gmail.com
 
 ## English
 
@@ -35,14 +39,18 @@ Aplicación: Notelink (`com.dannstone.notelink`)
 
 4. **Link previews.** When the app saves a link, it fetches that public page directly from your phone (like a browser would) to show its title, image and price. That request goes from your phone to the linked website, not to our servers.
 
-5. **Camera and receipt scanning.** The camera is used only when you open the “Scan receipt” section. The receipt photo is processed on-device with Google ML Kit's offline text recognition to detect the total; the temporary image is deleted and is not uploaded, shared or stored on servers. The app does not access your gallery or other files.
+5. **Camera and expense scanning.** The camera is used only when you open the “Scan note” section. You can also choose a photo with the system picker; the app only receives the photo you pick and has no access to your gallery. The photo is processed on-device with Google ML Kit's offline text recognition to read the text; the temporary image is deleted and is not uploaded, shared or stored on servers.
 
-6. **Notifications.** Calendar reminders are scheduled locally on your device.
+6. **Voice dictation.** Tapping the microphone opens your phone's speech recognizer (for example, Google's). The app asks for no microphone permission and records no audio: it only receives the recognized text. Recognition is done by your phone's voice service under its own policy.
 
-7. **Purchases.** This version of Notelink is free and has no purchases, subscriptions or third-party purchase verification.
+7. **CSV export.** The expenses CSV file is created on your phone and is only shared with the app you choose in the share menu.
 
-8. **Children.** The app is not directed at children under 13.
+8. **Notifications.** Calendar reminders are scheduled locally on your device.
 
-9. **Changes.** Material changes to this policy will be reflected here with a new effective date.
+9. **Purchases.** This version of Notelink is free and has no purchases, subscriptions or third-party purchase verification.
 
-10. **Contact.** Contact email: drenepiedra@gmail.com
+10. **Children.** The app is not directed at children under 13.
+
+11. **Changes.** Material changes to this policy will be reflected here with a new effective date.
+
+12. **Contact.** Contact email: drenepiedra@gmail.com

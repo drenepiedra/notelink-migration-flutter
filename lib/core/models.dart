@@ -10,6 +10,10 @@ class NoteLine {
   bool pinned;
   bool collapsed;
 
+  /// When the line was first written (ms since epoch). Used to place the
+  /// expense in a day/month; a date written in the text wins over it.
+  int? createdAt;
+
   NoteLine({
     required this.id,
     required this.kind,
@@ -17,6 +21,7 @@ class NoteLine {
     this.linkId,
     this.pinned = false,
     this.collapsed = false,
+    this.createdAt,
   });
 
   bool get isText => kind == LineKind.text;
@@ -28,6 +33,7 @@ class NoteLine {
         linkId: linkId,
         pinned: pinned,
         collapsed: collapsed,
+        createdAt: createdAt,
       );
 
   Map<String, dynamic> toJson() => {
@@ -37,6 +43,7 @@ class NoteLine {
         if (linkId != null) 'linkId': linkId,
         if (pinned) 'pinned': true,
         if (collapsed) 'collapsed': true,
+        if (createdAt != null) 'createdAt': createdAt,
       };
 
   factory NoteLine.fromJson(Map<String, dynamic> json) {
@@ -48,6 +55,7 @@ class NoteLine {
       linkId: json['linkId']?.toString(),
       pinned: json['pinned'] == true,
       collapsed: json['collapsed'] == true,
+      createdAt: (json['createdAt'] as num?)?.toInt(),
     );
   }
 }

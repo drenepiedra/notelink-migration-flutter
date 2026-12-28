@@ -94,19 +94,21 @@ void main() {
       expect(calc2.values, [null, 5000, 5000, 10000]);
     });
 
-    test('leading quantity is not money', () {
+    test('leading number is the price, units keep quantities', () {
       final calc = computeNote(
         note([
           text('0', 'Mercado'),
           text('1', 'Arroz 100'),
-          text('2', '50 pan'),
-          text('3', 'Total'),
+          text('2', '200 arroz'),
+          text('3', 'arroz 200 x 4'),
+          text('4', 'arroz 200x4'),
+          text('5', '3 kg arroz'),
+          text('6', 'Total'),
         ]),
         {},
       );
-      expect(calc.values, [null, 100, null, 100]);
-      expect(calc.spent, 100);
-      expect(calc.analyses[2]?.kind.name, 'quantity');
+      expect(calc.values, [null, 100, 200, 800, 800, null, 1900]);
+      expect(calc.analyses[5]?.kind.name, 'quantity');
     });
 
     test('Total 1000 starts a balance and subtracts below', () {

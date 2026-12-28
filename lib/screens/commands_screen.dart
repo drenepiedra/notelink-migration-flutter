@@ -13,6 +13,9 @@ class CommandsScreen extends StatelessWidget {
     final t = store.strings;
     final colors = AppTheme.of(context).colors;
     final rows = [
+      (code: 'Aa', title: t.t('commands.freeTitle'), text: t.t('commands.freeText'), example: t.t('commands.freeExample')),
+      (code: '#', title: t.t('commands.tagTitle'), text: t.t('commands.tagText'), example: t.t('commands.tagExample')),
+      (code: '↵', title: t.t('commands.splitTitle'), text: t.t('commands.splitText'), example: t.t('commands.splitExample')),
       (code: '+ − × ÷', title: t.t('commands.operationsTitle'), text: t.t('commands.operationsText'), example: t.t('commands.operationsExample')),
       (code: '%', title: t.t('commands.percentTitle'), text: t.t('commands.percentText'), example: t.t('commands.percentExample')),
       (code: '×', title: t.t('commands.quantityTitle'), text: t.t('commands.quantityText'), example: t.t('commands.quantityExample')),
