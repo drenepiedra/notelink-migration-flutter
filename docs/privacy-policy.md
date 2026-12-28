@@ -1,6 +1,6 @@
 # Política de Privacidad — Notelink
 
-Fecha efectiva: 21 de diciembre de 2026
+Fecha efectiva: 24 de diciembre de 2026
 Aplicación: Notelink (`com.dannstone.notelink`)
 
 ## Español
@@ -21,13 +21,15 @@ Aplicación: Notelink (`com.dannstone.notelink`)
 
 8. **Notificaciones.** Los recordatorios del calendario se programan de forma local en tu dispositivo.
 
-9. **Compras.** Esta versión de Notelink es gratuita y no incluye compras, suscripciones ni verificación de compras con terceros.
+9. **Actualizaciones.** En Windows y Mac, la aplicación consulta la página de NoteLink para saber si hay una versión nueva. Es una descarga normal, como la de un navegador, y no incluye tus notas ni ningún dato tuyo.
 
-10. **Menores.** La aplicación no está dirigida a menores de 13 años.
+10. **Compras.** Esta versión de Notelink es gratuita y no incluye compras, suscripciones ni verificación de compras con terceros.
 
-11. **Cambios.** Los cambios relevantes en esta política se reflejarán aquí con una nueva fecha efectiva.
+11. **Menores.** La aplicación no está dirigida a menores de 13 años.
 
-12. **Contacto.** Correo de contacto: drenepiedra@gmail.com
+12. **Cambios.** Los cambios relevantes en esta política se reflejarán aquí con una nueva fecha efectiva.
+
+13. **Contacto.** Correo de contacto: drenepiedra@gmail.com
 
 ## English
 
@@ -47,10 +49,12 @@ Aplicación: Notelink (`com.dannstone.notelink`)
 
 8. **Notifications.** Calendar reminders are scheduled locally on your device.
 
-9. **Purchases.** This version of Notelink is free and has no purchases, subscriptions or third-party purchase verification.
+9. **Updates.** On Windows and Mac, the app checks the NoteLink page to see if there is a new version. It is a normal download, like a browser's, and does not include your notes or any of your data.
 
-10. **Children.** The app is not directed at children under 13.
+10. **Purchases.** This version of Notelink is free and has no purchases, subscriptions or third-party purchase verification.
 
-11. **Changes.** Material changes to this policy will be reflected here with a new effective date.
+11. **Children.** The app is not directed at children under 13.
 
-12. **Contact.** Contact email: drenepiedra@gmail.com
+12. **Changes.** Material changes to this policy will be reflected here with a new effective date.
+
+13. **Contact.** Contact email: drenepiedra@gmail.com

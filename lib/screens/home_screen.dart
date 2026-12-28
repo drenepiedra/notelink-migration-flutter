@@ -23,6 +23,7 @@ import '../widgets/desktop_page.dart';
 import '../widgets/link_sheets.dart';
 import '../widgets/note_editor.dart';
 import '../widgets/settings_sheet.dart';
+import '../widgets/update_dialog.dart';
 import 'calendar_screen.dart';
 import 'commands_screen.dart';
 import 'debts_screen.dart';
@@ -53,6 +54,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _lastClipboard;
   Timer? _clipboardRetry;
   Timer? _clipboardPoll;
+  Timer? _updateCheck;
 
   @override
   void initState() {
@@ -65,6 +67,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _syncClipboardPolling();
     _setUpQuickActions();
     if (isDesktop) HardwareKeyboard.instance.addHandler(_onKey);
+    _scheduleUpdateCheck(const Duration(seconds: 4));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkClipboard();
       _clipboardFocusRetries();
@@ -90,6 +93,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _updateQuickActionLabels();
   }
 
+  /// The computer apps are not in a store, so they look for new versions
+  /// themselves: shortly after opening and, if left open, twice a day.
+  void _scheduleUpdateCheck(Duration wait) {
+    if (_kFlutterTestMode || !isDesktop) return;
+    _updateCheck = Timer(wait, () async {
+      await checkForUpdates(context);
+      if (mounted) _scheduleUpdateCheck(const Duration(hours: 12));
+    });
+  }
+
   String _quickActionsLanguage = '';
 
   void _updateQuickActionLabels() {
@@ -108,6 +121,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     _clipboardRetry?.cancel();
     _clipboardPoll?.cancel();
+    _updateCheck?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_onKey);
     _store.removeListener(_onStoreChanged);
