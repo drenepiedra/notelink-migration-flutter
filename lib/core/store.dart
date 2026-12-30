@@ -37,8 +37,7 @@ class AppStore extends ChangeNotifier {
 
   bool saveLinksEnabled = true;
 
-  /// Dictate with TinyASR on the phone instead of the system recognizer
-  /// (Android only).
+  /// Dictate with TinyASR on the device instead of the system's dictation.
   bool offlineVoice = true;
   bool darkMode = false;
   String language = 'en';

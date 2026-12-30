@@ -9,7 +9,9 @@ work="$here/desktop"
 out="$here/prebuilt"
 . "$here/fetch.sh"
 
-[ -d "$work/tinyasr" ] || fetch_engine "$work/tinyasr"
+# Fetched every time, so it never keeps an old or half-done engine.
+rm -rf "$work/tinyasr"
+fetch_engine "$work/tinyasr"
 mkdir -p "$work/miniaudio" "$out"
 curl -fsSL https://raw.githubusercontent.com/mackron/miniaudio/0.11.22/miniaudio.h -o "$work/miniaudio/miniaudio.h"
 echo "9019743287e443c55e5737a7297f38e5e358561701d6db2d905afb114390c410  $work/miniaudio/miniaudio.h" > "$work/miniaudio/sum"

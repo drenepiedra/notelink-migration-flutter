@@ -8,17 +8,22 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:notelink/core/calc_settings.dart';
 import 'package:notelink/core/dictation_text.dart';
 import 'package:notelink/core/evaluator.dart';
+import 'package:notelink/core/platform.dart';
 import 'package:notelink/core/expense_summary.dart';
+import 'package:notelink/core/models.dart';
 import 'package:notelink/core/store.dart';
+import 'package:notelink/main.dart';
 import 'package:notelink/services/offline_dictation.dart';
 import 'package:notelink/theme/app_theme.dart';
 import 'package:notelink/widgets/dictation_sheet.dart';
+import 'package:notelink/widgets/note_editor.dart';
 
 List<Map<String, Object>> heard(Map<String, double> readings) => [
       {
@@ -151,7 +156,13 @@ void main() {
     late bool microphone;
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
+    late List<Map<String, Object>> recording;
+    Completer<void>? starting;
+
     setUp(() {
+      debugIsDesktop = false;
+      recording = heard({'Taxi 800.': -1.0, 'Taxi 8000.': -1.4});
+      starting = null;
       dir = Directory.systemTemp.createTempSync('model');
       calls = [];
       microphone = true;
@@ -160,12 +171,14 @@ void main() {
         return switch (call.method) {
           'modelDir' => dir.path,
           'permission' => microphone,
-          'stop' => jsonEncode(heard({'Taxi 800.': -1.0, 'Taxi 8000.': -1.4})),
+          'start' => starting?.future,
+          'stop' => jsonEncode(recording),
           _ => null,
         };
       });
     });
     tearDown(() {
+      debugIsDesktop = null;
       messenger.setMockMethodCallHandler(OfflineDictation.channel, null);
       dir.deleteSync(recursive: true);
     });
@@ -250,6 +263,50 @@ void main() {
       await tester.pumpAndSettle();
       expect(await outcome, isNull);
       expect(calls.last, 'cancel');
+    });
+
+    testWidgets('closing it before the microphone opens leaves it closed', (tester) async {
+      installModel();
+      starting = Completer();
+      await open(tester);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      calls.clear();
+      starting!.complete();
+      await tester.pumpAndSettle();
+      expect(calls, ['cancel']);
+    });
+
+    testWidgets('a corrected list says so and can go back to what it heard', (tester) async {
+      installModel();
+      recording = heard({'Pan 1200 y taxi 800.': -1.0, 'Pan 1200 y taxi 8000.': -1.5, 'Pan 12000 y taxi 800.': -9.0});
+      await initializeDateFormatting('es');
+      SharedPreferences.setMockInitialValues({});
+      final store = AppStore();
+      await store.load();
+      store
+        ..setLanguage('es')
+        ..hasSeenOnboarding = true;
+      final note = store.addNote(
+        name: 'Diciembre',
+        lines: [NoteLine(id: uid('line'), kind: LineKind.text, text: 'Diciembre')],
+      );
+      await tester.pumpWidget(ChangeNotifierProvider.value(value: store, child: const NoteLinkApp()));
+      await tester.pumpAndSettle();
+      List<String> lines() => [for (final l in store.noteById(note)!.lines) if (l.text.isNotEmpty) l.text];
+
+      final editor = tester.state<NoteEditorState>(find.byType(NoteEditor).first);
+      final done = editor.dictateExpense();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.tap(find.text('Listo'));
+      await tester.pumpAndSettle();
+      await done;
+      expect(lines(), ['Diciembre', 'Pan 1200', 'taxi 8000']);
+      await tester.tap(find.text('Era 800'));
+      await tester.pumpAndSettle();
+      expect(lines(), ['Diciembre', 'Pan 1200', 'taxi 800']);
     });
 
     testWidgets('fits with large text on a small phone', (tester) async {

@@ -81,7 +81,7 @@ class _DictationSheetState extends State<DictationSheet> {
       }
       return;
     }
-    await _listen();
+    if (mounted) await _listen();
   }
 
   Future<void> _download() async {
@@ -107,7 +107,11 @@ class _DictationSheetState extends State<DictationSheet> {
       }
       if (!mounted) return;
       await OfflineDictation.start(language);
-      if (!mounted) return;
+      if (!mounted) {
+        // Closed meanwhile, maybe before there was something to cancel.
+        await OfflineDictation.cancel();
+        return;
+      }
       _show(_Stage.listening);
       _silence = Timer(_nothing, _finish);
     } on PlatformException catch (e) {
@@ -134,8 +138,8 @@ class _DictationSheetState extends State<DictationSheet> {
         await _finish();
       case 'failed':
         _silence?.cancel();
-        await OfflineDictation.cancel();
         _show(_Stage.message, 'money.voiceFailed');
+        await OfflineDictation.cancel();
       case 'cancelled':
         _silence?.cancel();
         _stage = _Stage.message;

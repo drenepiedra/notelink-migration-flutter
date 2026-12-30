@@ -86,7 +86,7 @@ class _SettingsSheet extends StatelessWidget {
                       ),
                     ],
                   ),
-                  if (!theme.modern || NotificationService.supportsDaily)
+                  if (!theme.modern || NotificationService.supportsDaily || isDesktop)
                     _Section(
                       label: t.t('settings.general'),
                       children: [
@@ -100,7 +100,7 @@ class _SettingsSheet extends StatelessWidget {
                           ),
                         ],
                         if (Platform.isAndroid || isDesktop) ...[
-                          _divider(colors),
+                          if (NotificationService.supportsDaily) _divider(colors),
                           _SwitchRow(
                             label: t.t('money.voiceEngine'),
                             hint: t.t('money.voiceEngineHint'),
@@ -109,7 +109,7 @@ class _SettingsSheet extends StatelessWidget {
                           ),
                         ],
                         if (!theme.modern) ...[
-                          if (NotificationService.supportsDaily) _divider(colors),
+                          if (NotificationService.supportsDaily || isDesktop) _divider(colors),
                           _SwitchRow(
                             label: t.t('clipboard.save'),
                             value: store.saveLinksEnabled,

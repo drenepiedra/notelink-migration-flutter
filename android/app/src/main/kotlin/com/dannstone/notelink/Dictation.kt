@@ -36,6 +36,10 @@ class Dictation(private val activity: Activity, messenger: BinaryMessenger) {
 
     @Volatile private var recording: Recording? = null
 
+    /** The models are loading; the microphone opens right after. */
+    private var starting = false
+    private var disposed = false
+
     private class Recording(val turn: Int, val lang: String) {
         val pcm = FloatArray(SAMPLE_RATE * MAX_SECONDS)
 
@@ -94,11 +98,15 @@ class Dictation(private val activity: Activity, messenger: BinaryMessenger) {
         cancel()
         main.removeCallbacks(unload)
         val rec = Recording(turn.incrementAndGet(), lang)
+        starting = true
         engine.execute {
             try {
                 if (models == 0L) models = TinyAsr.nativeLoad(asr, vad)
             } catch (e: IllegalStateException) {
-                main.post { result.error("model", e.message, null) }
+                main.post {
+                    if (turn.get() == rec.turn) starting = false
+                    result.error("model", e.message, null)
+                }
                 return@execute
             }
             main.post {
@@ -106,6 +114,7 @@ class Dictation(private val activity: Activity, messenger: BinaryMessenger) {
                     scheduleUnload()
                     result.error("cancelled", null, null)
                 } else {
+                    starting = false
                     try {
                         record(rec)
                         result.success(null)
@@ -134,13 +143,14 @@ class Dictation(private val activity: Activity, messenger: BinaryMessenger) {
         }
         try {
             mic.startRecording()
-        } catch (e: IllegalStateException) {
+            engine.execute { openSession(rec) }
+            rec.thread = Thread({ listen(rec, mic) }, "dictation")
+        } catch (e: RuntimeException) {
             mic.release()
             throw e
         }
         recording = rec
-        engine.execute { openSession(rec) }
-        rec.thread = Thread({ listen(rec, mic) }, "dictation").apply { start() }
+        rec.thread.start()
     }
 
     private fun listen(rec: Recording, mic: AudioRecord) {
@@ -150,7 +160,7 @@ class Dictation(private val activity: Activity, messenger: BinaryMessenger) {
                 val n = mic.read(chunk, 0, chunk.size)
                 if (n < 0) {
                     send(rec, "failed", null)
-                    break
+                    return
                 }
                 var energy = 0.0
                 for (i in 0 until n) {
@@ -205,10 +215,12 @@ class Dictation(private val activity: Activity, messenger: BinaryMessenger) {
     }
 
     private fun end(): Recording? {
+        // Also stops a start that is still loading the models.
+        starting = false
+        turn.incrementAndGet()
         val rec = recording ?: return null
         rec.running = false
         recording = null
-        turn.incrementAndGet()
         engine.execute { closeSession() }
         return rec
     }
@@ -232,23 +244,25 @@ class Dictation(private val activity: Activity, messenger: BinaryMessenger) {
     }
 
     private fun cancel() {
-        if (end() != null) scheduleUnload() else turn.incrementAndGet()
+        if (end() != null) scheduleUnload()
     }
 
     /** The app went to the background: never keep listening from there. */
     fun onBackground() {
-        if (recording == null) return
+        if (recording == null && !starting) return
         cancel()
         channel.invokeMethod("cancelled", null)
     }
 
     /** The model takes about 100 MB: free it when nobody dictates for a while. */
     private fun scheduleUnload() {
+        if (disposed) return
         main.removeCallbacks(unload)
         main.postDelayed(unload, 60_000)
     }
 
     fun dispose() {
+        disposed = true
         channel.setMethodCallHandler(null)
         end()
         main.removeCallbacks(unload)

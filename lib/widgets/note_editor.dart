@@ -793,7 +793,9 @@ class NoteEditorState extends State<NoteEditor> {
       final ids = store.splitLine(widget.noteId, id, parts);
       if (ids.length > 1) {
         _controllers[id]?.text = parts.first;
-        _showSplitUndo(id, text, ids);
+        uncorrected == null
+            ? _showSplitUndo(id, text, ids)
+            : _showDictationFix(id, text, uncorrected, added: ids.skip(1).toList());
       }
     } else if (uncorrected != null) {
       _showDictationFix(id, text, uncorrected);
@@ -802,7 +804,7 @@ class NoteEditorState extends State<NoteEditor> {
   }
 
   /// The dictation added the zeros of a "mil": says so, with the way back.
-  void _showDictationFix(String lineId, String text, String uncorrected) {
+  void _showDictationFix(String lineId, String text, String uncorrected, {List<String> added = const []}) {
     final store = context.read<AppStore>();
     final t = store.strings;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -814,8 +816,13 @@ class NoteEditorState extends State<NoteEditor> {
         action: SnackBarAction(
           label: t.t('money.voiceUndoAmount', {'amount': changedAmount(text, uncorrected)}),
           onPressed: () {
+            if (added.isNotEmpty) store.deleteLines(widget.noteId, added);
+            // The same expenses, one per line, with the amounts as heard.
+            final parts = splitExpenseLine(uncorrected);
+            final first = parts?.first ?? uncorrected;
             store.setLineText(widget.noteId, lineId, uncorrected);
-            _controllers[lineId]?.text = uncorrected;
+            if (parts != null) store.splitLine(widget.noteId, lineId, parts);
+            _controllers[lineId]?.text = first;
           },
         ),
       ),
