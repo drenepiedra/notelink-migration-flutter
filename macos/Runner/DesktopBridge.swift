@@ -1,9 +1,11 @@
+import AVFoundation
 import Cocoa
 import FlutterMacOS
 import Vision
 
 /// Native side of lib/services/desktop_bridge.dart: reads the text of a photo
-/// with macOS' own OCR (Vision) and opens macOS' dictation.
+/// with macOS' own OCR (Vision) opens macOS'
+/// dictation and asks for the microphone of the offline one.
 enum DesktopBridge {
   static func register(messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "notelink/desktop", binaryMessenger: messenger)
@@ -12,6 +14,12 @@ enum DesktopBridge {
       case "startDictation":
         // Same action as Edit > Start Dictation.
         result(NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil))
+      case "askMicrophone":
+        AVCaptureDevice.requestAccess(for: .audio) { granted in
+          DispatchQueue.main.async { result(granted) }
+        }
+      case "supportFolder":
+        result(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.path)
       case "recognizeText":
         guard let args = call.arguments as? [String: Any], let path = args["path"] as? String else {
           result(FlutterError(code: "failed", message: nil, details: nil))

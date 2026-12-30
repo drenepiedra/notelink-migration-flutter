@@ -101,8 +101,12 @@ void main() {
     expect(store.colorTheme, 'noche');
     expect(store.darkMode, true);
 
+    expect(store.offlineVoice, true);
+
+    store.setOfflineVoice(false);
     final exported = serializeBackup(store);
     final reparsed = parseBackup(exported);
+    expect(reparsed['offlineVoice'], false);
     expect(reparsed['notes'], isA<List>());
     expect((reparsed['links'] as List).length, 1);
     expect((reparsed['calendarEntries'] as List).length, 1);

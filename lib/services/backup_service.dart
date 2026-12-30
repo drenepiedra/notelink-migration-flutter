@@ -139,6 +139,7 @@ Map<String, dynamic> _parseSnapshot(Map<String, dynamic> raw) {
       'activeNoteId': noteIds.contains(activeNoteId) ? activeNoteId : notes.first.id,
       'selectedTab': selectedTab == 'clipboard' || noteIds.contains(selectedTab) ? selectedTab : notes.first.id,
       'saveLinksEnabled': raw['saveLinksEnabled'] != false,
+      'offlineVoice': raw['offlineVoice'] != false,
       'darkMode': raw['darkMode'] == true,
       'language': language,
       'fontScale': clampFontScale((raw['fontScale'] as num?)?.toDouble() ?? 1),

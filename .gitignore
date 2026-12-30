@@ -54,3 +54,9 @@ app.*.map.json
 *.apk
 *.aab
 **/.cxx/
+
+# Built by native/tinyasr/build_desktop.sh
+/native/tinyasr/prebuilt/
+/native/tinyasr/desktop/tinyasr/
+/native/tinyasr/desktop/miniaudio/
+/native/tinyasr/desktop/target/

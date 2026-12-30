@@ -1,0 +1,2 @@
+# Scripts and the patch also run on Windows, which would change their line ends.
+native/tinyasr/** text eol=lf

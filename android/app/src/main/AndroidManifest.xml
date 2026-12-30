@@ -4,10 +4,12 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
-    <!-- camera_android_camerax declares microphone and legacy storage for video
-         capture. This app only takes receipt photos (enableAudio: false) and
-         never records audio nor accesses shared storage. -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>
+    <!-- Offline dictation (TinyASR). The audio is transcribed on the phone and
+         never stored. Asked for on the first dictation. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <!-- camera_android_camerax declares legacy storage for video capture. This
+         app only takes receipt photos and never accesses shared storage. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>

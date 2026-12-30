@@ -86,7 +86,7 @@ class _SettingsSheet extends StatelessWidget {
                       ),
                     ],
                   ),
-                  if (!theme.modern || NotificationService.supportsDaily)
+                  if (!theme.modern || NotificationService.supportsDaily || isDesktop)
                     _Section(
                       label: t.t('settings.general'),
                       children: [
@@ -99,8 +99,17 @@ class _SettingsSheet extends StatelessWidget {
                             onTap: () => _pinWidget(context, store),
                           ),
                         ],
-                        if (!theme.modern) ...[
+                        if (Platform.isAndroid || isDesktop) ...[
                           if (NotificationService.supportsDaily) _divider(colors),
+                          _SwitchRow(
+                            label: t.t('money.voiceEngine'),
+                            hint: t.t('money.voiceEngineHint'),
+                            value: store.offlineVoice,
+                            onChanged: store.setOfflineVoice,
+                          ),
+                        ],
+                        if (!theme.modern) ...[
+                          if (NotificationService.supportsDaily || isDesktop) _divider(colors),
                           _SwitchRow(
                             label: t.t('clipboard.save'),
                             value: store.saveLinksEnabled,
@@ -412,9 +421,10 @@ class _DailyReminderRow extends StatelessWidget {
 
 class _SwitchRow extends StatelessWidget {
   final String label;
+  final String? hint;
   final bool value;
   final ValueChanged<bool> onChanged;
-  const _SwitchRow({required this.label, required this.value, required this.onChanged});
+  const _SwitchRow({required this.label, this.hint, required this.value, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
@@ -427,9 +437,24 @@ class _SwitchRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                label,
-                style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, fontSize: 15, color: colors.text),
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: hint == null ? 0 : 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, fontSize: 15, color: colors.text),
+                    ),
+                    if (hint != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        hint!,
+                        style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w500, fontSize: 12.5, color: colors.textSecondary),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
             Switch.adaptive(value: value, onChanged: onChanged),
@@ -766,6 +791,11 @@ Future<void> showLegalSheet(BuildContext context) {
             _LegalRow(label: t.t('drawer.terms'), url: termsUrl),
             const SizedBox(height: 8),
             _LegalRow(label: t.t('drawer.privacy'), url: privacyUrl),
+            const SizedBox(height: 8),
+            _LegalRow(
+              label: t.t('drawer.licenses'),
+              onTap: () => showLicensePage(context: context, applicationName: 'NoteLink', applicationVersion: appVersion),
+            ),
           ],
         ),
       ),
@@ -775,8 +805,11 @@ Future<void> showLegalSheet(BuildContext context) {
 
 class _LegalRow extends StatelessWidget {
   final String label;
-  final String url;
-  const _LegalRow({required this.label, required this.url});
+  final String? url;
+
+  /// Instead of opening [url].
+  final VoidCallback? onTap;
+  const _LegalRow({required this.label, this.url, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -786,8 +819,8 @@ class _LegalRow extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () async {
-          final uri = Uri.tryParse(url);
+        onTap: onTap ?? () async {
+          final uri = Uri.tryParse(url ?? '');
           if (uri == null) return;
           try {
             await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -806,7 +839,7 @@ class _LegalRow extends StatelessWidget {
                   style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, fontSize: 15, color: colors.text),
                 ),
               ),
-              Icon(Icons.open_in_new, size: 18, color: colors.textSecondary),
+              Icon(onTap == null ? Icons.open_in_new : Icons.chevron_right, size: 18, color: colors.textSecondary),
             ],
           ),
         ),

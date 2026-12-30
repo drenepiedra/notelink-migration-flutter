@@ -3,15 +3,22 @@
 //   flutter build windows -t tool/native_check.dart
 // It overwrites the app's notes with sample ones: never run it on a computer
 // with real notes.
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:notelink/core/dictation_text.dart';
 import 'package:notelink/core/models.dart';
 import 'package:notelink/core/sheet_parser.dart';
 import 'package:notelink/core/store.dart';
 import 'package:notelink/services/desktop_bridge.dart';
+import 'package:notelink/services/desktop_dictation.dart';
 import 'package:notelink/services/notifications.dart';
+import 'package:notelink/services/offline_dictation.dart';
+
+import 'voice_sample.dart';
 
 final StringBuffer _log = StringBuffer();
 bool _ok = true;
@@ -87,6 +94,36 @@ Future<void> main() async {
     await again.load();
     _report('storage', again.notes.any((n) => n.name == 'Diciembre'), '${again.notes.length} notes');
   });
+
+  // The real download, engine and correction, on a synthetic voice.
+  await _check('dictation', () async {
+    if (!await OfflineDictation.isSupported()) return _report('dictation', false, 'built without the library');
+    await OfflineDictation.download();
+    final folder = await DesktopDictation.instance.invoke('modelDir') as String;
+    final json = transcribeSamples(
+      speech: '$folder/${OfflineDictation.speech.name}',
+      silence: '$folder/${OfflineDictation.silence.name}',
+      language: 'es',
+      pcm: voiceSample(),
+    );
+    final text = dictationFromPieces(jsonDecode(json!) as List).text;
+    _report('dictation', text == 'Taxi 8000', text);
+  });
+
+  // These machines have no microphone: it must say so instead of failing. Not
+  // on Mac, where it waits for the user to accept a system dialog.
+  if (Platform.isWindows) {
+    await _check('microphone', () async {
+      try {
+        await OfflineDictation.start('es');
+        await Future<void>.delayed(const Duration(seconds: 1));
+        await OfflineDictation.cancel();
+        _report('microphone', true, 'opened');
+      } on PlatformException catch (e) {
+        _report('microphone', e.code == 'microphone', e.code);
+      }
+    });
+  }
 
   // Mac needs the user to accept a system dialog, so there it only reports.
   await _check('notifications', () async {
