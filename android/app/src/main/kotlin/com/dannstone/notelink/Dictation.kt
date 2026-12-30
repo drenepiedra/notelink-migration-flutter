@@ -185,13 +185,14 @@ class Dictation(private val activity: Activity, messenger: BinaryMessenger) {
     }
 
     private fun pushSession(rec: Recording) {
-        if (!rec.running || session == 0L || sessionTurn != rec.turn) return
-        val end = rec.size
-        if (end == pushed) return
-        val pcm = rec.pcm.copyOfRange(pushed, end)
-        pushed = end
-        val events = TinyAsr.nativePush(session, pcm, pcm.size)?.decodeToString() ?: return
-        if (events != "[]") send(rec, "words", events)
+        // In short steps, so "Done" never waits for a long backlog.
+        while (rec.running && session != 0L && sessionTurn == rec.turn && pushed < rec.size) {
+            val end = minOf(rec.size, pushed + SAMPLE_RATE / 5)
+            val pcm = rec.pcm.copyOfRange(pushed, end)
+            pushed = end
+            val events = TinyAsr.nativePush(session, pcm, pcm.size)?.decodeToString() ?: return
+            if (events != "[]") send(rec, "words", events)
+        }
     }
 
     private fun closeSession() {

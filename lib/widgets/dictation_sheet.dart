@@ -171,7 +171,8 @@ class _DictationSheetState extends State<DictationSheet> {
       _Stage.offer || _Stage.downloading => t.t('money.voiceGetBody'),
       _Stage.message => t.t(_message),
       _ when live.isNotEmpty => live,
-      _ => t.t('money.voiceListening'),
+      _Stage.listening => t.t('money.voiceListening'),
+      _ => '',
     };
     final spoken = live.isNotEmpty && (_stage == _Stage.listening || _stage == _Stage.writing);
     return SingleChildScrollView(
@@ -180,7 +181,7 @@ class _DictationSheetState extends State<DictationSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SheetHandle(),
+          const Center(child: SheetHandle()),
           const SizedBox(height: 14),
           Center(child: _Mic(level: _stage == _Stage.listening ? _level : 0, active: _stage == _Stage.listening)),
           const SizedBox(height: 14),

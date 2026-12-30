@@ -807,6 +807,9 @@ class NoteEditorState extends State<NoteEditor> {
     final t = store.strings;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
+        // It covers the microphone: leaves by itself, for the next expense.
+        persist: false,
+        duration: const Duration(seconds: 5),
         content: Text(t.t('money.voiceChecked', {'text': text})),
         action: SnackBarAction(
           label: t.t('money.voiceUndoAmount', {'amount': changedAmount(text, uncorrected)}),
