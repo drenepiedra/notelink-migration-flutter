@@ -137,4 +137,21 @@ void main() {
     expect(computer.categoryOverrides, {'pan': 'food'});
     expect(computer.colorTheme, 'ambar');
   });
+
+  testWidgets('with the offline dictation off, Ctrl+D opens the one of the system', (tester) async {
+    final calls = <String>[];
+    const channel = MethodChannel('notelink/desktop');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return true;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    final store = await pumpDesktop(tester);
+    store.setOfflineVoice(false);
+    store.selectTab(store.notes.first.id);
+    await tester.pumpAndSettle();
+    await ctrl(tester, LogicalKeyboardKey.keyD);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(calls, ['startDictation']);
+  });
 }

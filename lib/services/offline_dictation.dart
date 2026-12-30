@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/dictation_text.dart';
+import '../core/platform.dart';
+import 'desktop_dictation.dart';
 
 /// One downloadable file of the speech model: compressed at [url], stored
 /// uncompressed as [name].
@@ -21,10 +23,23 @@ class ModelFile {
   const ModelFile({required this.name, required this.url, required this.bytes, required this.sha256});
 }
 
-/// Dictation with TinyASR (Android): the voice is transcribed on the phone.
+/// Dictation with TinyASR: the voice is transcribed on the device.
 /// The model (Spanish and English) is downloaded once, on the first use.
 class OfflineDictation {
   static const MethodChannel channel = MethodChannel('notelink/dictation');
+
+  static Future<T?> _invoke<T>(String method, [Map<String, String>? args]) async => isDesktop
+      ? await DesktopDictation.instance.invoke(method, args) as T?
+      : await channel.invokeMethod<T>(method, args);
+
+  /// What happens while recording: level, words, full, failed and cancelled.
+  static void listen(Future<void> Function(MethodCall call)? onEvent) {
+    if (isDesktop) {
+      DesktopDictation.instance.onEvent = onEvent;
+    } else {
+      channel.setMethodCallHandler(onEvent);
+    }
+  }
 
   // A fixed commit, so the files always match the engine in the app.
   static const String _base =
@@ -45,7 +60,7 @@ class OfflineDictation {
 
   static Future<String?> _modelDir() async {
     try {
-      return await channel.invokeMethod<String>('modelDir');
+      return await _invoke<String>('modelDir');
     } on MissingPluginException {
       return null;
     } on PlatformException {
@@ -54,7 +69,7 @@ class OfflineDictation {
   }
 
   static Future<bool> isSupported() async =>
-      defaultTargetPlatform == TargetPlatform.android && await _modelDir() != null;
+      (isDesktop || defaultTargetPlatform == TargetPlatform.android) && await _modelDir() != null;
 
   static Future<bool> isReady() async {
     final dir = await _modelDir();
@@ -81,11 +96,11 @@ class OfflineDictation {
 
   static bool get isDownloading => _download != null;
 
-  static Future<bool> askPermission() async => await channel.invokeMethod<bool>('permission') ?? false;
+  static Future<bool> askPermission() async => await _invoke<bool>('permission') ?? false;
 
   static Future<void> start(String language) async {
     final dir = await _modelDir();
-    await channel.invokeMethod<void>('start', {
+    await _invoke<void>('start', {
       'asr': '$dir/${speech.name}',
       'vad': '$dir/${silence.name}',
       'lang': language == 'es' ? 'es' : 'en',
@@ -96,14 +111,14 @@ class OfflineDictation {
   /// [live] is what the screen showed: some very short phrases only come out
   /// while speaking, so it is used when the final pass is empty.
   static Future<DictationResult?> stop({String live = ''}) async {
-    final json = await channel.invokeMethod<String>('stop');
+    final json = await _invoke<String>('stop');
     final result = json == null ? const DictationResult('') : dictationFromPieces(jsonDecode(json) as List);
     if (result.text.isNotEmpty) return result;
     final shown = tidyDictation(live);
     return shown.isEmpty ? null : DictationResult(shown);
   }
 
-  static Future<void> cancel() => channel.invokeMethod<void>('cancel');
+  static Future<void> cancel() => _invoke<void>('cancel');
 }
 
 /// Downloads and unpacks [files] into [dir]. A file only gets its final name

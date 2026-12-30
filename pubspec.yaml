@@ -2,7 +2,7 @@ name: notelink
 description: "NoteLink — a notepad that calculates and keeps your links. Free edition."
 publish_to: 'none'
 
-version: 1.5.0+69
+version: 1.6.0+70
 
 environment:
   sdk: ^3.13.5
@@ -28,6 +28,10 @@ dependencies:
   camera: ^0.12.2
   google_mlkit_text_recognition: ^1.0.3
   quick_actions: ^1.1.1
+  ffi: ^2.2.0
+  # For hook/build.dart, which adds the dictation library on Windows and Mac.
+  hooks: ^2.2.0
+  code_assets: ^2.2.0
 
 dev_dependencies:
   flutter_test:
@@ -54,6 +58,7 @@ flutter:
     - assets/images/app_icon.png
     - assets/logos/
     - assets/flags/
+    - native/tinyasr/LICENSE
 
   fonts:
     - family: Manrope

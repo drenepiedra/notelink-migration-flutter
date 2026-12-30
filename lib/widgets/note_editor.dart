@@ -742,14 +742,6 @@ class NoteEditorState extends State<NoteEditor> {
   Future<void> dictateExpense() async {
     final store = context.read<AppStore>();
     final t = store.strings;
-    if (isDesktop) {
-      // The system dictation types straight into the focused line.
-      focusNewExpenseLine();
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-      final started = await DesktopBridge.startDictation();
-      if (!started && mounted) _toast(t.t('money.voiceUnavailable'));
-      return;
-    }
     String? text;
     String? uncorrected;
     if (store.offlineVoice && await OfflineDictation.isSupported()) {
@@ -759,8 +751,16 @@ class NoteEditorState extends State<NoteEditor> {
       text = outcome.result?.text;
       uncorrected = outcome.result?.uncorrected;
     }
-    // Google's dictation: the setting, or the button in the sheet.
+    // The system's dictation: the setting, or the button in the sheet.
     if (text == null) {
+      if (isDesktop) {
+        // It types straight into the focused line.
+        focusNewExpenseLine();
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        final started = await DesktopBridge.startDictation();
+        if (!started && mounted) _toast(t.t('money.voiceUnavailable'));
+        return;
+      }
       text = await _systemDictation();
     }
     if (!mounted || text == null) return;

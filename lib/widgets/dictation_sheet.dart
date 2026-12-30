@@ -6,13 +6,14 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/dictation_text.dart';
+import '../core/platform.dart';
 import '../core/store.dart';
 import '../services/offline_dictation.dart';
 import '../theme/app_theme.dart';
 import 'common.dart';
 
 /// How the dictation sheet ended: with a text, or (without one) with the
-/// person asking for Google's dictation.
+/// person asking for the system's dictation.
 class DictationOutcome {
   final DictationResult? result;
   const DictationOutcome(this.result);
@@ -38,6 +39,8 @@ class _DictationSheetState extends State<DictationSheet> {
   /// Without a single word, it stops listening after this.
   static const Duration _nothing = Duration(seconds: 10);
 
+  static String get _noMicrophone => isDesktop ? 'money.voiceNoMicDesktop' : 'money.voiceNoMic';
+
   _Stage _stage = _Stage.preparing;
   double _level = 0;
   String _message = '';
@@ -47,14 +50,14 @@ class _DictationSheetState extends State<DictationSheet> {
   @override
   void initState() {
     super.initState();
-    OfflineDictation.channel.setMethodCallHandler(_onEvent);
+    OfflineDictation.listen(_onEvent);
     _begin();
   }
 
   @override
   void dispose() {
     _silence?.cancel();
-    OfflineDictation.channel.setMethodCallHandler(null);
+    OfflineDictation.listen(null);
     if (_stage == _Stage.listening || _stage == _Stage.preparing) {
       unawaited(OfflineDictation.cancel().catchError((_) {}));
     }
@@ -99,7 +102,7 @@ class _DictationSheetState extends State<DictationSheet> {
     _show(_Stage.preparing);
     try {
       if (!await OfflineDictation.askPermission()) {
-        _show(_Stage.message, 'money.voiceNoMic');
+        _show(_Stage.message, _noMicrophone);
         return;
       }
       if (!mounted) return;
@@ -107,6 +110,8 @@ class _DictationSheetState extends State<DictationSheet> {
       if (!mounted) return;
       _show(_Stage.listening);
       _silence = Timer(_nothing, _finish);
+    } on PlatformException catch (e) {
+      _show(_Stage.message, isDesktop && e.code == 'microphone' ? _noMicrophone : 'money.voiceFailed');
     } catch (_) {
       _show(_Stage.message, 'money.voiceFailed');
     }
@@ -261,7 +266,7 @@ class _DictationSheetState extends State<DictationSheet> {
             onPressed: _stage == _Stage.writing ? null : () => Navigator.of(context).pop(const DictationOutcome(null)),
             style: TextButton.styleFrom(minimumSize: const Size(44, 44), foregroundColor: colors.textSecondary),
             child: Text(
-              t.t('money.voiceUseGoogle'),
+              t.t(isDesktop ? 'money.voiceUseSystem' : 'money.voiceUseGoogle'),
               style: const TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, fontSize: 14),
             ),
           ),

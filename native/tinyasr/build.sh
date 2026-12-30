@@ -5,18 +5,13 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 out="$here/../../android/app/src/main/jniLibs"
-commit=c2e03f26442ab2e4b9e14c3919a85eede2f86d84
 api=24
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-git -C "$work" init -q src
+. "$here/fetch.sh"
+fetch_engine "$work/src"
 cd "$work/src"
-# Without the models (over 1 GB): the app downloads the one it needs.
-git fetch -q --depth 1 --filter=blob:none https://github.com/dkaraush/tinyasr "$commit"
-git sparse-checkout set --no-cone '/*' '!/models' '!/web'
-git checkout -q FETCH_HEAD
-git apply "$here/notelink-alternatives.patch"
 
 bin="$(ls -d "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin)"
 build() { # rust target, clang prefix, ABI

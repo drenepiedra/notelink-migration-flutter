@@ -99,7 +99,7 @@ class _SettingsSheet extends StatelessWidget {
                             onTap: () => _pinWidget(context, store),
                           ),
                         ],
-                        if (Platform.isAndroid) ...[
+                        if (Platform.isAndroid || isDesktop) ...[
                           _divider(colors),
                           _SwitchRow(
                             label: t.t('money.voiceEngine'),
@@ -791,6 +791,11 @@ Future<void> showLegalSheet(BuildContext context) {
             _LegalRow(label: t.t('drawer.terms'), url: termsUrl),
             const SizedBox(height: 8),
             _LegalRow(label: t.t('drawer.privacy'), url: privacyUrl),
+            const SizedBox(height: 8),
+            _LegalRow(
+              label: t.t('drawer.licenses'),
+              onTap: () => showLicensePage(context: context, applicationName: 'NoteLink', applicationVersion: appVersion),
+            ),
           ],
         ),
       ),
@@ -800,8 +805,11 @@ Future<void> showLegalSheet(BuildContext context) {
 
 class _LegalRow extends StatelessWidget {
   final String label;
-  final String url;
-  const _LegalRow({required this.label, required this.url});
+  final String? url;
+
+  /// Instead of opening [url].
+  final VoidCallback? onTap;
+  const _LegalRow({required this.label, this.url, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -811,8 +819,8 @@ class _LegalRow extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () async {
-          final uri = Uri.tryParse(url);
+        onTap: onTap ?? () async {
+          final uri = Uri.tryParse(url ?? '');
           if (uri == null) return;
           try {
             await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -831,7 +839,7 @@ class _LegalRow extends StatelessWidget {
                   style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, fontSize: 15, color: colors.text),
                 ),
               ),
-              Icon(Icons.open_in_new, size: 18, color: colors.textSecondary),
+              Icon(onTap == null ? Icons.open_in_new : Icons.chevron_right, size: 18, color: colors.textSecondary),
             ],
           ),
         ),
