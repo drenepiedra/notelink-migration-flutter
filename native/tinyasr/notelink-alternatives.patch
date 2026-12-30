@@ -1,0 +1,98 @@
+diff --git a/include/tinyasr.h b/include/tinyasr.h
+index 2e97db7..93b9ae0 100644
+--- a/include/tinyasr.h
++++ b/include/tinyasr.h
+@@ -164,6 +164,8 @@ void tinyasr_file_push(tinyasr_file *f, const float *pcm, size_t n);
+ void tinyasr_file_finish(tinyasr_file *f);
+ const char *tinyasr_file_lang(const tinyasr_file *f);
+ const char *tinyasr_file_next(tinyasr_file *f);
++/* NoteLink: the hypotheses behind the last tinyasr_file_next of this thread, best first: [{"text","logp"}]. */
++const char *tinyasr_file_alternatives(tinyasr_file *f);
+ float tinyasr_file_progress(const tinyasr_file *f); /* 0..1 of audio pushed so far; -1 for NULL */
+ float tinyasr_file_position(const tinyasr_file *f); /* decoded position in seconds; -1 for NULL */
+ void tinyasr_file_free(tinyasr_file *f);
+diff --git a/src/ffi.rs b/src/ffi.rs
+index 4d4f8cc..a070996 100644
+--- a/src/ffi.rs
++++ b/src/ffi.rs
+@@ -576,6 +576,35 @@ pub unsafe extern "C" fn tinyasr_file_next(f: *mut CFile) -> *const c_char {
+     }
+ }
+ 
++/// NoteLink: the hypotheses of the beam search behind the last `tinyasr_file_next` of this thread, best first: a JSON
++/// array of {"text", "logp"}. The amounts of a note need them: "ocho mil" is often written "800", with "8000" close.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_file_alternatives(f: *mut CFile) -> *const c_char {
++    // SAFETY: f is null or came from tinyasr_file_new.
++    let Some(f) = (unsafe { f.as_mut() }) else {
++        return core::ptr::null();
++    };
++    let mut o = String::from("[");
++    crate::model::ALTERNATIVES.with(|all| {
++        for (i, (logp, text)) in all.borrow().iter().enumerate() {
++            if i > 0 {
++                o.push(',');
++            }
++            o.push_str("{\"text\":\"");
++            for c in text.chars() {
++                match c {
++                    '"' | '\\' => { o.push('\\'); o.push(c) }
++                    c if (c as u32) < 0x20 => o.push(' '),
++                    c => o.push(c),
++                }
++            }
++            o.push_str(&format!("\",\"logp\":{logp:.4}}}"));
++        }
++    });
++    o.push(']');
++    put(&mut f.out, &o)
++}
++
+ /// How far the file is recognized (0..1 of audio pushed so far); -1 for null.
+ #[unsafe(no_mangle)]
+ pub unsafe extern "C" fn tinyasr_file_progress(f: *const CFile) -> f32 {
+diff --git a/src/model.rs b/src/model.rs
+index d9b2588..d2e650a 100644
+--- a/src/model.rs
++++ b/src/model.rs
+@@ -1450,6 +1450,11 @@ fn file_langs(w: &Tensors, n: usize) -> R<Vec<LangInfo>> {
+         .collect()
+ }
+ 
++std::thread_local! {
++    /// NoteLink: (log probability, text) of each hypothesis of the last beam search on this thread.
++    pub(crate) static ALTERNATIVES: core::cell::RefCell<Vec<(f32, String)>> = const { core::cell::RefCell::new(Vec::new()) };
++}
++
+ impl Model {
+ }
+ 
+@@ -2357,6 +2362,20 @@ impl Model {
+         vec![Hyp { dec: Decoding::new(self, lang), logp: 0.0, toks: Vec::new(), pending: false, ctx: 0 }]
+     }
+ 
++    /// NoteLink: the hypotheses that survived the last beam search of this thread, best first (see `ALTERNATIVES`).
++    fn keep_alternatives(&self, hyps: &[Hyp]) {
++        let mut hs: Vec<&Hyp> = hyps.iter().collect();
++        hs.sort_by(|a, b| b.logp.total_cmp(&a.logp));
++        let all = hs
++            .iter()
++            .map(|h| {
++                let text: String = h.toks.iter().filter_map(|t| self.pieces.get(t.id as usize)).map(|p| p.as_str()).collect();
++                (h.logp, text.replace('\u{2581}', " ").trim().into())
++            })
++            .collect();
++        ALTERNATIVES.with(|a| *a.borrow_mut() = all);
++    }
++
+     fn best(hyps: &[Hyp]) -> Vec<Token> {
+         hyps.iter().max_by(|a, b| a.logp.total_cmp(&b.logp)).map(|h| h.toks.clone()).unwrap_or_default()
+     }
+@@ -2438,6 +2457,7 @@ impl Model {
+                         h.logp += cg.finalize(h.ctx);
+                     }
+                 }
++                self.keep_alternatives(&hyps);
+                 return Model::best(&hyps);
+             }
+             let mut dec = Decoding::new(self, lang);

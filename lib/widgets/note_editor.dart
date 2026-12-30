@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../core/dictation_text.dart';
 import '../core/evaluator.dart';
 import '../core/goals.dart';
 import '../core/i18n.dart';
@@ -15,11 +16,13 @@ import '../core/store.dart';
 import '../core/time_utils.dart';
 import '../screens/commands_screen.dart';
 import '../services/desktop_bridge.dart';
+import '../services/offline_dictation.dart';
 import '../services/share_image.dart';
 import '../services/voice_input.dart';
 import '../theme/app_theme.dart';
 import 'common.dart';
 import 'desktop_page.dart';
+import 'dictation_sheet.dart';
 import 'expense_sheets.dart';
 import 'line_menu.dart';
 import 'tip_card.dart';
@@ -748,17 +751,37 @@ class NoteEditorState extends State<NoteEditor> {
       return;
     }
     String? text;
-    try {
-      text = await VoiceInput.listen(language: store.language, prompt: t.t('money.voiceListening'));
-    } on VoiceUnavailable {
-      if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t.t('money.voiceUnavailable'))));
-      }
-      return;
-    } catch (_) {
-      return;
+    String? uncorrected;
+    if (store.offlineVoice && await OfflineDictation.isSupported()) {
+      if (!mounted) return;
+      final outcome = await showDictationSheet(context);
+      if (!mounted || outcome == null) return;
+      text = outcome.result?.text;
+      uncorrected = outcome.result?.uncorrected;
+    }
+    // Google's dictation: the setting, or the button in the sheet.
+    if (text == null) {
+      text = await _systemDictation();
     }
     if (!mounted || text == null) return;
+    _insertDictated(text, uncorrected: uncorrected);
+  }
+
+  Future<String?> _systemDictation() async {
+    final store = context.read<AppStore>();
+    final t = store.strings;
+    try {
+      return await VoiceInput.listen(language: store.language, prompt: t.t('money.voiceListening'));
+    } on VoiceUnavailable {
+      if (mounted) _toast(t.t('money.voiceUnavailable'));
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _insertDictated(String text, {String? uncorrected}) {
+    final store = context.read<AppStore>();
     final id = _newExpenseLineId();
     if (id == null) return;
     final note = store.noteById(widget.noteId);
@@ -772,8 +795,28 @@ class NoteEditorState extends State<NoteEditor> {
         _controllers[id]?.text = parts.first;
         _showSplitUndo(id, text, ids);
       }
+    } else if (uncorrected != null) {
+      _showDictationFix(id, text, uncorrected);
     }
     checkBudgetAlerts(context);
+  }
+
+  /// The dictation added the zeros of a "mil": says so, with the way back.
+  void _showDictationFix(String lineId, String text, String uncorrected) {
+    final store = context.read<AppStore>();
+    final t = store.strings;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(t.t('money.voiceChecked', {'text': text})),
+        action: SnackBarAction(
+          label: t.t('money.voiceUndoAmount', {'amount': changedAmount(text, uncorrected)}),
+          onPressed: () {
+            store.setLineText(widget.noteId, lineId, uncorrected);
+            _controllers[lineId]?.text = uncorrected;
+          },
+        ),
+      ),
+    );
   }
 
   void _setLineTextImmediately(NoteLine line, String text) {

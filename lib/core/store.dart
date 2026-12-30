@@ -36,6 +36,10 @@ class AppStore extends ChangeNotifier {
   List<CalendarEntry> calendarEntries = [];
 
   bool saveLinksEnabled = true;
+
+  /// Dictate with TinyASR on the phone instead of the system recognizer
+  /// (Android only).
+  bool offlineVoice = true;
   bool darkMode = false;
   String language = 'en';
   double fontScale = 1;
@@ -273,6 +277,7 @@ class AppStore extends ChangeNotifier {
         'debts': debts.map((d) => d.toJson()).toList(),
         'calendarEntries': calendarEntries.map((e) => e.toJson()).toList(),
         'saveLinksEnabled': saveLinksEnabled,
+        'offlineVoice': offlineVoice,
         'darkMode': darkMode,
         'language': language,
         'fontScale': fontScale,
@@ -319,6 +324,7 @@ class AppStore extends ChangeNotifier {
     activeNoteId = (data['activeNoteId'] ?? '').toString();
     selectedTab = (data['selectedTab'] ?? 'clipboard').toString();
     saveLinksEnabled = data['saveLinksEnabled'] != false;
+    offlineVoice = data['offlineVoice'] != false;
     darkMode = data['darkMode'] == true;
     final loadedLanguage = (data['language'] ?? 'en').toString();
     language = loadedLanguage == 'es' ? 'es' : 'en';
@@ -802,6 +808,11 @@ class AppStore extends ChangeNotifier {
   // ---------------------------------------------------------------------------
   // Preferences
   // ---------------------------------------------------------------------------
+
+  void setOfflineVoice(bool value) {
+    offlineVoice = value;
+    _changed();
+  }
 
   void setSaveLinksEnabled(bool value) {
     saveLinksEnabled = value;

@@ -99,6 +99,15 @@ class _SettingsSheet extends StatelessWidget {
                             onTap: () => _pinWidget(context, store),
                           ),
                         ],
+                        if (Platform.isAndroid) ...[
+                          _divider(colors),
+                          _SwitchRow(
+                            label: t.t('money.voiceEngine'),
+                            hint: t.t('money.voiceEngineHint'),
+                            value: store.offlineVoice,
+                            onChanged: store.setOfflineVoice,
+                          ),
+                        ],
                         if (!theme.modern) ...[
                           if (NotificationService.supportsDaily) _divider(colors),
                           _SwitchRow(
@@ -412,9 +421,10 @@ class _DailyReminderRow extends StatelessWidget {
 
 class _SwitchRow extends StatelessWidget {
   final String label;
+  final String? hint;
   final bool value;
   final ValueChanged<bool> onChanged;
-  const _SwitchRow({required this.label, required this.value, required this.onChanged});
+  const _SwitchRow({required this.label, this.hint, required this.value, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
@@ -427,9 +437,24 @@ class _SwitchRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                label,
-                style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, fontSize: 15, color: colors.text),
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: hint == null ? 0 : 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, fontSize: 15, color: colors.text),
+                    ),
+                    if (hint != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        hint!,
+                        style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w500, fontSize: 12.5, color: colors.textSecondary),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
             Switch.adaptive(value: value, onChanged: onChanged),
