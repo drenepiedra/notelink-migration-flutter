@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notelink/core/calc_settings.dart';
 import 'package:notelink/core/sheet_parser.dart';
@@ -24,6 +26,23 @@ void main() {
     expect(scan.writtenTotal, 89323.5);
     expect(texts(scan).first, 'Almuerzo 12.500');
   });
+
+  for (final degrees in [0, 12, -12, 90, 180, 270]) {
+    test('two columns on a photo turned $degrees degrees', () {
+      final a = degrees * math.pi / 180;
+      math.Point<num> turn(num x, num y) =>
+          math.Point(x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a));
+      TiltedLine line(String text, num l, num t, num r, num b) =>
+          (text: text, corners: [turn(l, t), turn(r, t), turn(r, b), turn(l, b)]);
+      final rows = groupOcrRows(straightenLines([
+        line('8.000', 700, 100, 800, 130),
+        line('3.500', 700, 180, 800, 210),
+        line('Taxi', 10, 100, 90, 130),
+        line('Pan', 10, 180, 70, 210),
+      ]));
+      expect(rows, ['Taxi 8.000', 'Pan 3.500']);
+    });
+  }
 
   test('two columns joined into rows', () {
     final rows = groupOcrRows(const [
@@ -71,9 +90,20 @@ void main() {
     expect(amounts(scan), [200000, 50000]);
   });
 
+  test('amounts before the words and a total that does not add up', () {
+    final scan = parseExpenseSheet(['5o0 pan', '600 agua', '700 arroz', '8ou platano', '650 carne', '280 insumos', 'total:5800']);
+    expect(amounts(scan), [500, 600, 700, 800, 650, 280]);
+    expect(scan.writtenTotal, 5800);
+  });
+
   test('cleanOcrRow', () {
     expect(cleanOcrRow('Luz ....... 85.5OO-'), 'Luz 85.500');
     expect(cleanOcrRow('Internet l20.000'), 'Internet 120.000');
+    expect(cleanOcrRow('almuerz0 12.500'), 'almuerzo 12.500');
+    expect(cleanOcrRow('ARR0Z 800'), 'ARROZ 800');
+    expect(cleanOcrRow('ARRO2 800'), 'ARROZ 800');
+    expect(cleanOcrRow('5ou pan'), '500 pan');
+    expect(cleanOcrRow('Total IO00'), 'Total 1000');
   });
 
   test('a handwritten note without amounts is copied whole', () {

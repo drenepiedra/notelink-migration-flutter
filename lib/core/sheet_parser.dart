@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'amount_text.dart';
 import 'amounts.dart';
 import 'evaluator.dart';
@@ -14,6 +16,34 @@ class OcrLine {
 
   double get height => (bottom - top).abs();
   double get centerY => (top + bottom) / 2;
+}
+
+/// A line of recognized text with the four corners of its (possibly tilted)
+/// box, clockwise from the start of the text.
+typedef TiltedLine = ({String text, List<math.Point<num>> corners});
+
+/// Turns the lines of a tilted or sideways photo back to horizontal, so the
+/// pieces of one written row share the same height and [groupOcrRows] can
+/// join them. The tilt is the one most of the text agrees on.
+List<OcrLine> straightenLines(List<TiltedLine> lines) {
+  final usable = lines.where((l) => l.corners.length == 4 && l.text.trim().isNotEmpty).toList();
+  // Sum of the reading directions: long lines weigh more than short ones.
+  var dx = 0.0, dy = 0.0;
+  for (final line in usable) {
+    dx += line.corners[1].x - line.corners[0].x;
+    dy += line.corners[1].y - line.corners[0].y;
+  }
+  final length = math.sqrt(dx * dx + dy * dy);
+  final cos = length == 0 ? 1.0 : dx / length;
+  final sin = length == 0 ? 0.0 : dy / length;
+  return [
+    for (final line in usable)
+      () {
+        final xs = [for (final p in line.corners) p.x * cos + p.y * sin];
+        final ys = [for (final p in line.corners) p.y * cos - p.x * sin];
+        return OcrLine(line.text, xs.reduce(math.min), ys.reduce(math.min), xs.reduce(math.max), ys.reduce(math.max));
+      }(),
+  ];
 }
 
 /// Groups OCR lines into visual rows. Handwritten lists and receipts often
@@ -116,6 +146,16 @@ String cleanOcrRow(String row) {
   var s = row.replaceAll(RegExp(r'\s+'), ' ').trim();
   // Letters that look like digits, inside tokens that are clearly numbers.
   s = s.split(' ').map((token) {
+    // A zero inside a word is the letter: "almuerz0", "arr0z". Not in "IO00",
+    // where every letter can be a digit: that is 1000.
+    if (!RegExp(r'^[oOlI0]+$').hasMatch(token) &&
+        RegExp(r'^[A-Za-z\u00c0-\u024f0]+$').hasMatch(token) &&
+        _letters.hasMatch(token)) {
+      return token.replaceAll('0', token == token.toUpperCase() ? 'O' : 'o');
+    }
+    // Open zeros and a Z that reads as 2: "5ou" → "500", "ARRO2" → "ARROZ".
+    if (RegExp(r'^\d[\doOuUQD]{2,}$').hasMatch(token)) return token.replaceAll(RegExp('[oOuUQD]'), '0');
+    if (RegExp(r'^[A-Z\u00c0-\u00dd]{4,}2$').hasMatch(token)) return '${token.substring(0, token.length - 1)}Z';
     if (!RegExp(r'\d').hasMatch(token)) return token;
     if (!RegExp(r'^[$€£]?[\doOlI|.,]+[-=_*.]*$').hasMatch(token)) return token;
     return token.replaceAll(RegExp('[oO]'), '0').replaceAll(RegExp('[lI|]'), '1');

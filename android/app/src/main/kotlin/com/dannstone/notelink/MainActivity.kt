@@ -11,11 +11,13 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var pendingVoice: MethodChannel.Result? = null
     private var dictation: Dictation? = null
+    private var sheetReader: SheetReader? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         WidgetChannel.attachApp(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         dictation = Dictation(this, flutterEngine.dartExecutor.binaryMessenger)
+        sheetReader = SheetReader(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, VOICE_CHANNEL).setMethodCallHandler { call, result ->
             if (call.method != "listen") {
                 result.notImplemented()
@@ -44,6 +46,8 @@ class MainActivity : FlutterActivity() {
         WidgetChannel.detachApp()
         dictation?.dispose()
         dictation = null
+        sheetReader?.dispose()
+        sheetReader = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
