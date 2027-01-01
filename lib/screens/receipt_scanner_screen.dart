@@ -83,7 +83,8 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
       final camera = back.isNotEmpty ? back.first : cameras.first;
       final controller = CameraController(
         camera,
-        ResolutionPreset.high,
+        // 1080p: at 720p the letters of a full page are too small to read.
+        ResolutionPreset.veryHigh,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
@@ -142,7 +143,8 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
       shot = await controller.takePicture();
       await _readPhoto(shot.path);
     } catch (_) {
-      _failed();
+      // The camera or the reader broke: don't blame the light or the writing.
+      _failed('receipt.readFailed');
     } finally {
       if (shot != null) {
         try {
@@ -169,9 +171,9 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
       });
       await _readPhoto(file.xFile.path);
     } on PlatformException catch (e) {
-      _failed(e.code == 'unavailable' ? 'receipt.noOcr' : 'receipt.noTotal');
+      _failed(e.code == 'unavailable' ? 'receipt.noOcr' : 'receipt.readFailed');
     } catch (_) {
-      _failed();
+      _failed('receipt.readFailed');
     }
   }
 
@@ -187,19 +189,12 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
   Future<void> _readPhoto(String path) async {
     if (isDesktop) return _reviewLines(await DesktopBridge.recognizeText(path));
     final recognizer = _recognizer;
-    if (recognizer == null) return _failed();
+    if (recognizer == null) return _failed('receipt.readFailed');
     final recognized = await recognizer.processImage(InputImage.fromFilePath(path));
-    final lines = <OcrLine>[
+    final lines = straightenLines([
       for (final block in recognized.blocks)
-        for (final line in block.lines)
-          OcrLine(
-            line.text,
-            line.boundingBox.left,
-            line.boundingBox.top,
-            line.boundingBox.right,
-            line.boundingBox.bottom,
-          ),
-    ];
+        for (final line in block.lines) (text: line.text, corners: line.cornerPoints),
+    ]);
     await _reviewLines(lines, fallback: recognized.text);
   }
 
