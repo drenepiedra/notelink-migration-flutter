@@ -146,8 +146,11 @@ String cleanOcrRow(String row) {
   var s = row.replaceAll(RegExp(r'\s+'), ' ').trim();
   // Letters that look like digits, inside tokens that are clearly numbers.
   s = s.split(' ').map((token) {
-    // A zero inside a word is the letter: "almuerz0", "arr0z".
-    if (RegExp(r'^[A-Za-z\u00c0-\u024f0]+$').hasMatch(token) && _letters.hasMatch(token)) {
+    // A zero inside a word is the letter: "almuerz0", "arr0z". Not in "IO00",
+    // where every letter can be a digit: that is 1000.
+    if (!RegExp(r'^[oOlI0]+$').hasMatch(token) &&
+        RegExp(r'^[A-Za-z\u00c0-\u024f0]+$').hasMatch(token) &&
+        _letters.hasMatch(token)) {
       return token.replaceAll('0', token == token.toUpperCase() ? 'O' : 'o');
     }
     // Open zeros and a Z that reads as 2: "5ou" → "500", "ARRO2" → "ARROZ".

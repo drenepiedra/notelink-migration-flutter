@@ -103,6 +103,7 @@ void main() {
     expect(cleanOcrRow('ARR0Z 800'), 'ARROZ 800');
     expect(cleanOcrRow('ARRO2 800'), 'ARROZ 800');
     expect(cleanOcrRow('5ou pan'), '500 pan');
+    expect(cleanOcrRow('Total IO00'), 'Total 1000');
   });
 
   test('a handwritten note without amounts is copied whole', () {

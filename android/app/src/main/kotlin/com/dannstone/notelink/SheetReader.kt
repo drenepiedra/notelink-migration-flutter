@@ -39,10 +39,16 @@ class SheetReader(private val context: Context, messenger: BinaryMessenger) {
     // Only touched on [worker].
     private var models: Models? = null
 
-    private class Models(val detect: OrtSession, val read: OrtSession, val letters: List<String>) {
+    private class Models(
+        val options: OrtSession.SessionOptions,
+        val detect: OrtSession,
+        val read: OrtSession,
+        val letters: List<String>,
+    ) {
         fun close() {
             detect.close()
             read.close()
+            options.close()
         }
     }
 
@@ -102,19 +108,26 @@ class SheetReader(private val context: Context, messenger: BinaryMessenger) {
             // Idle threads sleep instead of burning battery.
             addConfigEntry("session.intra_op.allow_spinning", "0")
         }
+        val opened = mutableListOf<OrtSession>()
         fun session(name: String) =
-            env.createSession(context.assets.open("ocr/$name").use { it.readBytes() }, options)
-        val read = session("read.onnx")
-        // Class 0 means "no letter here".
-        val letters = listOf("") + read.metadata.customMetadata.getValue("character").split("\n")
-        Models(session("detect.onnx"), read, letters).also { models = it }
+            env.createSession(context.assets.open("ocr/$name").use { it.readBytes() }, options).also { opened += it }
+        try {
+            val read = session("read.onnx")
+            // Class 0 means "no letter here".
+            val letters = listOf("") + read.metadata.customMetadata.getValue("character").split("\n")
+            Models(options, session("detect.onnx"), read, letters).also { models = it }
+        } catch (e: Throwable) {
+            opened.forEach { it.close() }
+            options.close()
+            throw e
+        }
     }
 
     private fun read(path: String): List<Map<String, Any>> {
         val models = load()
         var photo = decode(path)
-        var lines = readUpright(models, photo) ?: return emptyList()
-        // Sideways or upside down: the letters make no sense, try the other ways.
+        var lines = readUpright(models, photo) ?: emptyList()
+        // Sideways or upside down: no letters, or they make no sense. Try the other ways.
         if (quality(lines) < GOOD_QUALITY) {
             for (turn in 1..3) {
                 photo = Bitmap.createBitmap(photo, 0, 0, photo.width, photo.height, Matrix().apply { postRotate(90f) }, true)
