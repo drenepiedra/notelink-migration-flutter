@@ -6,7 +6,6 @@ import 'package:camera/camera.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:provider/provider.dart';
 
 import '../core/evaluator.dart';
@@ -17,6 +16,7 @@ import '../core/models.dart';
 import '../core/platform.dart';
 import '../core/store.dart';
 import '../services/desktop_bridge.dart';
+import '../services/sheet_reader.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 
@@ -32,7 +32,6 @@ class ReceiptScannerScreen extends StatefulWidget {
 
 class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
   CameraController? _controller;
-  TextRecognizer? _recognizer;
   bool _initializing = true;
   bool _busy = false;
   String? _errorKey;
@@ -44,7 +43,6 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
     super.initState();
     // The computer apps read photos from disk with the system's OCR.
     if (isDesktop) return;
-    _recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     unawaited(_initCamera());
   }
 
@@ -54,10 +52,7 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
     if (controller != null) {
       unawaited(controller.dispose().catchError((Object _) {}));
     }
-    final recognizer = _recognizer;
-    if (recognizer != null) {
-      unawaited(recognizer.close().catchError((Object _) {}));
-    }
+    if (!isDesktop) unawaited(SheetReader.close());
     super.dispose();
   }
 
@@ -188,19 +183,11 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
 
   Future<void> _readPhoto(String path) async {
     if (isDesktop) return _reviewLines(await DesktopBridge.recognizeText(path));
-    final recognizer = _recognizer;
-    if (recognizer == null) return _failed('receipt.readFailed');
-    final recognized = await recognizer.processImage(InputImage.fromFilePath(path));
-    final lines = straightenLines([
-      for (final block in recognized.blocks)
-        for (final line in block.lines) (text: line.text, corners: line.cornerPoints),
-    ]);
-    await _reviewLines(lines, fallback: recognized.text);
+    await _reviewLines(straightenLines(await SheetReader.read(path)));
   }
 
-  Future<void> _reviewLines(List<OcrLine> lines, {String fallback = ''}) async {
-    final rows = lines.isEmpty ? fallback.split('\n') : groupOcrRows(lines);
-    final scan = parseExpenseSheet(rows);
+  Future<void> _reviewLines(List<OcrLine> lines) async {
+    final scan = parseExpenseSheet(groupOcrRows(lines));
     if (!mounted) return;
     if (scan.isEmpty) return _failed();
     HapticFeedback.mediumImpact();

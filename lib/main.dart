@@ -21,6 +21,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(const ['TinyASR'], await rootBundle.loadString('native/tinyasr/LICENSE'));
+    yield LicenseEntryWithLineBreaks(const ['PaddleOCR'], await rootBundle.loadString('native/ocr/LICENSE'));
+    yield LicenseEntryWithLineBreaks(const ['ONNX Runtime'], await rootBundle.loadString('native/ocr/LICENSE-onnxruntime'));
   });
   await initializeDateFormatting('es');
   await initializeDateFormatting('en');

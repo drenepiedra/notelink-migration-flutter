@@ -116,7 +116,7 @@ Android, Windows y Mac salen siempre juntos y con el mismo número:
   izquierda para borrar, detalle de enlace y hoja “añadir a la nota” con impacto en
   Total/Balance (abre la nota para ver la línea agregada).
 - Escanear nota (menú lateral): foto con la cámara o elegida de la galería de una
-  nota escrita a mano o de un recibo. El OCR en el teléfono (ML Kit) reconstruye
+  nota escrita a mano o de un recibo. El lector de texto del teléfono (PP-OCRv6, sin conexión, también lee letra a mano) reconstruye
   las filas aunque descripción y monto queden en columnas y corrige confusiones
   típicas (`O`→`0`, `l`→`1`). En una nota a mano se copian **todas** las líneas
   (la primera es el título); en un recibo solo los productos (o el total si no se

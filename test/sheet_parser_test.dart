@@ -90,11 +90,19 @@ void main() {
     expect(amounts(scan), [200000, 50000]);
   });
 
+  test('amounts before the words and a total that does not add up', () {
+    final scan = parseExpenseSheet(['5o0 pan', '600 agua', '700 arroz', '8ou platano', '650 carne', '280 insumos', 'total:5800']);
+    expect(amounts(scan), [500, 600, 700, 800, 650, 280]);
+    expect(scan.writtenTotal, 5800);
+  });
+
   test('cleanOcrRow', () {
     expect(cleanOcrRow('Luz ....... 85.5OO-'), 'Luz 85.500');
     expect(cleanOcrRow('Internet l20.000'), 'Internet 120.000');
     expect(cleanOcrRow('almuerz0 12.500'), 'almuerzo 12.500');
     expect(cleanOcrRow('ARR0Z 800'), 'ARROZ 800');
+    expect(cleanOcrRow('ARRO2 800'), 'ARROZ 800');
+    expect(cleanOcrRow('5ou pan'), '500 pan');
   });
 
   test('a handwritten note without amounts is copied whole', () {

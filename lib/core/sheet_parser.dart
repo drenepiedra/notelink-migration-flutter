@@ -150,6 +150,9 @@ String cleanOcrRow(String row) {
     if (RegExp(r'^[A-Za-z\u00c0-\u024f0]+$').hasMatch(token) && _letters.hasMatch(token)) {
       return token.replaceAll('0', token == token.toUpperCase() ? 'O' : 'o');
     }
+    // Open zeros and a Z that reads as 2: "5ou" → "500", "ARRO2" → "ARROZ".
+    if (RegExp(r'^\d[\doOuUQD]{2,}$').hasMatch(token)) return token.replaceAll(RegExp('[oOuUQD]'), '0');
+    if (RegExp(r'^[A-Z\u00c0-\u00dd]{4,}2$').hasMatch(token)) return '${token.substring(0, token.length - 1)}Z';
     if (!RegExp(r'\d').hasMatch(token)) return token;
     if (!RegExp(r'^[$€£]?[\doOlI|.,]+[-=_*.]*$').hasMatch(token)) return token;
     return token.replaceAll(RegExp('[oO]'), '0').replaceAll(RegExp('[lI|]'), '1');
